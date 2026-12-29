@@ -4,7 +4,7 @@ export const parseVoiceExpense = async (req, res) => {
     try {
         const { text } = req.body;
 
-        if (!text || typeof text !== 'string') {
+        if (!text || typeof text !== 'string' || text.length > 1000) {
             return res.status(400).json({
                 success: false,
                 message: 'Voice text is required'
@@ -22,8 +22,7 @@ export const parseVoiceExpense = async (req, res) => {
         console.error('Voice parsing error:', error);
         res.status(500).json({
             success: false,
-            message: 'Failed to parse voice expense',
-            error: error.message
+            message: 'Failed to parse voice expense'
         });
     }
 };

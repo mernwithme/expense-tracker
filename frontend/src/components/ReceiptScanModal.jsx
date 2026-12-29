@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState,useEffect } from 'react';
 import ocrService from '../services/ocrService';
 
 const ReceiptScanModal = ({ isOpen, onClose, onApplyData }) => {
@@ -7,6 +7,7 @@ const ReceiptScanModal = ({ isOpen, onClose, onApplyData }) => {
     const [loading, setLoading] = useState(false);
     const [scannedData, setScannedData] = useState(null);
     const [error, setError] = useState('');
+    useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl);},[previewUrl]);
 
     const handleFileChange = (e) => {
         const selected = e.target.files[0];

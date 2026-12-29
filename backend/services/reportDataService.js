@@ -1,26 +1,27 @@
 import mongoose from 'mongoose';
 import Expense from '../models/Expense.js';
 import Budget from '../models/Budget.js';
+import {minorOf,fromMinor,minorExpression,addMoney} from '../utils/money.js';
 
 export const getMonthlyReportData = async (userId, month, year) => {
     try {
-        const startOfMonth = new Date(year, month - 1, 1);
-        const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999);
+        const startOfMonth = new Date(Date.UTC(year,month-1,1));
+        const endOfMonth = new Date(Date.UTC(year,month,1)-1);
         const userIdObj = new mongoose.Types.ObjectId(userId);
 
         // 1. Opening Balance (All time before this month)
         const previousTransactions = await Expense.aggregate([
             { $match: { userId: userIdObj, date: { $lt: startOfMonth } } },
-            { $group: { _id: '$type', total: { $sum: '$amount' } } }
+            { $group: { _id: '$type', total: { $sum: minorExpression } } }
         ]);
         
         let previousIncome = 0;
         let previousExpense = 0;
         previousTransactions.forEach(t => {
-            if (t._id === 'Income') previousIncome = t.total;
-            if (t._id === 'Expense') previousExpense = t.total;
+            if (t._id === 'Income') previousIncome = fromMinor(t.total);
+            if (t._id !== 'Income') previousExpense = fromMinor(t.total);
         });
-        const openingBalance = previousIncome - previousExpense;
+        const openingBalance = addMoney(previousIncome,-previousExpense);
 
         // 2. Current Month Transactions
         const currentTransactions = await Expense.find({
@@ -39,23 +40,23 @@ export const getMonthlyReportData = async (userId, month, year) => {
 
         currentTransactions.forEach(t => {
             if (t.type === 'Income') {
-                totalIncome += t.amount;
+                totalIncome = addMoney(totalIncome,fromMinor(minorOf(t)));
                 if (!highestIncome || t.amount > highestIncome.amount) {
                     highestIncome = t;
                 }
             } else {
-                totalExpense += t.amount;
+                totalExpense = addMoney(totalExpense,fromMinor(minorOf(t)));
                 expensesOnly.push(t);
                 if (!highestExpense || t.amount > highestExpense.amount) {
                     highestExpense = t;
                 }
 
                 // Category breakdown
-                categoryMap[t.category] = (categoryMap[t.category] || 0) + t.amount;
+                categoryMap[t.category] = addMoney(categoryMap[t.category] || 0,fromMinor(minorOf(t)));
 
                 // Daily trend
-                const day = new Date(t.date).getDate();
-                dailyMap[day] = (dailyMap[day] || 0) + t.amount;
+                const day = new Date(t.date).getUTCDate();
+                dailyMap[day] = addMoney(dailyMap[day] || 0,fromMinor(minorOf(t)));
 
                 // Merchant tracking
                 if (t.merchant) {
@@ -64,10 +65,10 @@ export const getMonthlyReportData = async (userId, month, year) => {
             }
         });
 
-        const totalSavings = totalIncome - totalExpense;
-        const netCashFlow = totalIncome - totalExpense;
+        const totalSavings = addMoney(totalIncome,-totalExpense);
+        const netCashFlow = addMoney(totalIncome,-totalExpense);
         const transactionCount = currentTransactions.length;
-        const daysInMonth = endOfMonth.getDate();
+        const daysInMonth = endOfMonth.getUTCDate();
         const avgDailySpending = totalExpense / daysInMonth;
         const savingsRate = totalIncome > 0 ? (totalSavings / totalIncome) * 100 : 0;
 
@@ -100,11 +101,11 @@ export const getMonthlyReportData = async (userId, month, year) => {
         // Weekly spending (approximate 4 weeks)
         const weeklySpending = [0, 0, 0, 0];
         expensesOnly.forEach(t => {
-            const day = new Date(t.date).getDate();
-            if (day <= 7) weeklySpending[0] += t.amount;
-            else if (day <= 14) weeklySpending[1] += t.amount;
-            else if (day <= 21) weeklySpending[2] += t.amount;
-            else weeklySpending[3] += t.amount;
+            const day = new Date(t.date).getUTCDate();
+            if (day <= 7) weeklySpending[0] = addMoney(weeklySpending[0],fromMinor(minorOf(t)));
+            else if (day <= 14) weeklySpending[1] = addMoney(weeklySpending[1],fromMinor(minorOf(t)));
+            else if (day <= 21) weeklySpending[2] = addMoney(weeklySpending[2],fromMinor(minorOf(t)));
+            else weeklySpending[3] = addMoney(weeklySpending[3],fromMinor(minorOf(t)));
         });
 
         // Top 10 expenses

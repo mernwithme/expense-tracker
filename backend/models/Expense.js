@@ -18,11 +18,17 @@ const expenseSchema = new mongoose.Schema({
             message: 'Amount must be a valid positive number'
         }
     },
+    amountMinor: { type: Number, min: 1, validate: Number.isSafeInteger },
+    walletId: { type: mongoose.Schema.Types.ObjectId, ref: 'Wallet', index: true },
+    receiptId: { type: mongoose.Schema.Types.ObjectId, ref: 'ReceiptImage' },
+    paymentMethod: { type: String, enum: ['Cash', 'UPI', 'Card', 'Bank', 'Other', ''], default: '' },
+    importBatchId: { type: mongoose.Schema.Types.ObjectId, ref: 'ImportBatch' },
+    sourceKey: { type: String },
     category: {
         type: String,
         required: [true, 'Category is required'],
         enum: {
-            values: ['Food', 'Travel', 'Rent', 'Shopping', 'Entertainment', 'Healthcare', 'Bills', 'Education', 'Others'],
+            values: ['Food', 'Travel', 'Rent', 'Shopping', 'Entertainment', 'Healthcare', 'Bills', 'Education', 'Others', 'Salary', 'Freelance', 'Interest', 'Gift'],
             message: '{VALUE} is not a valid category'
         },
         index: true
@@ -75,11 +81,12 @@ expenseSchema.index({ userId: 1, date: -1 });
 expenseSchema.index({ userId: 1, category: 1, date: -1 });
 
 // Update the updatedAt timestamp before saving
-expenseSchema.pre('save', function (next) {
+expenseSchema.pre('save', function () {
     this.updatedAt = Date.now();
-    next();
 });
 
+expenseSchema.index({userId:1,sourceKey:1},{unique:true,partialFilterExpression:{sourceKey:{$type:'string'}}});
+expenseSchema.index({userId:1,walletId:1,date:-1});
 const Expense = mongoose.model('Expense', expenseSchema);
 
 export default Expense;

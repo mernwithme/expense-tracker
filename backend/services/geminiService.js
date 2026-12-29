@@ -19,10 +19,10 @@ export const generateGeminiContent = async (prompt, systemInstruction = '') => {
     if (!ai) return null;
 
     try {
-        const fullPrompt = systemInstruction ? `${systemInstruction}\n\n${prompt}` : prompt;
+
         const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: fullPrompt
+            model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+            contents: prompt, config:{systemInstruction}
         });
         return response.text;
     } catch (error) {
@@ -53,17 +53,8 @@ Provide:
 
     const aiResponse = await generateGeminiContent(userPrompt, systemPrompt);
 
-    let finalResponse = aiResponse;
-    if (!finalResponse) {
-        finalResponse = `### 📊 Monthly Spending Summary
-- **Total Spent**: ₹${totalSpent || 0} against a budget of ₹${totalBudget || 0}.
-- **Top Category**: ${topCategory || 'N/A'}, accounting for your largest expenditure.
-
-### 💡 Saving & Budget Suggestions
-1. **Track High Spending**: Focus on lowering recurring expenses in your top category (${topCategory || 'General'}).
-2. **Budget Allocation**: Allocate no more than 30% of total income to non-essential categories.
-3. **Emergency Fund**: Aim to reserve at least 15% of monthly income into high-yield savings.`;
-    }
+    if(!aiResponse)return null;
+    const finalResponse=aiResponse;
 
     // Save to AI History safely
     try {

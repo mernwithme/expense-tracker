@@ -381,12 +381,7 @@ export const sendOtpEmail = async (email, name, otp) => {
         console.warn(`⚠️ SMTP Connection Failed (${error.message}).`);
 
         console.log('\n================================================================');
-        console.log(`🔑 [QA TEST MODE] Verification Code for ${email}: ${otp}`);
-        console.log('💡 Render Firewall blocked outbound SMTP TCP port.');
-        console.log('👉 Add RESEND_API_KEY in Render Environment Variables for live inbox delivery.');
-        console.log('================================================================\n');
-
-        return { success: true, isTestFallback: true, otp, provider: 'qa_fallback' };
+        throw new Error('OTP email delivery is not configured');
     }
 };
 
@@ -530,3 +525,15 @@ export default {
     verifyTransporter,
     getCleanEnv
 };
+
+export async function sendBudgetNotificationEmail(email,title,message,key){
+    const from=getCleanEnv('SMTP_FROM','ExpenseIQ <onboarding@resend.dev>');
+    const resendKey=getCleanEnv('RESEND_API_KEY');
+    if(resendKey){
+        const response=await fetchWithTimeout('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+resendKey,'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify({from,to:[email],subject:'ExpenseIQ: '+title,text:message})});
+        if(!response.ok)throw new Error('Budget email delivery failed');
+        return;
+    }
+    if(!getCleanEnv('SMTP_USER')||!getCleanEnv('SMTP_PASS'))throw new Error('Budget email provider not configured');
+    await getTransporter().sendMail({from,to:email,subject:'ExpenseIQ: '+title,text:message});
+}

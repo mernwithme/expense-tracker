@@ -2,11 +2,12 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import expenseService from '../services/expenseService';
+import api from '../services/api';
 import Footer from '../components/Common/Footer';
 import ReceiptScanModal from '../components/ReceiptScanModal';
 import VoiceEntryModal from '../components/VoiceEntryModal';
 
-const CATEGORIES = ['Food', 'Travel', 'Rent', 'Shopping', 'Entertainment', 'Healthcare', 'Bills', 'Education', 'Others'];
+const CATEGORIES = ['Food', 'Travel', 'Rent', 'Shopping', 'Entertainment', 'Healthcare', 'Bills', 'Education', 'Others','Salary','Freelance','Interest','Gift'];
 
 const AddExpense = () => {
     const navigate = useNavigate();
@@ -21,26 +22,11 @@ const AddExpense = () => {
 
     const prefill = location.state?.prefill;
 
-    const [formData, setFormData] = useState({
-        amount: prefill?.amount || '',
-        category: prefill?.category || 'Food',
-        description: prefill?.description || prefill?.merchantName || '',
-        date: prefill?.date || new Date().toISOString().split('T')[0]
-    });
-
-    useEffect(() => {
-        if (location.state?.prefill) {
-            const p = location.state.prefill;
-            setFormData({
-                amount: p.amount || '',
-                category: CATEGORIES.includes(p.category) ? p.category : 'Others',
-                description: p.description || p.merchantName || '',
-                date: p.date || new Date().toISOString().split('T')[0]
-            });
-            setSuccess('Form auto-filled from scan/voice entry! Please review and save.');
-        }
-    }, [location.state]);
-
+    const editId=location.state?.editId;
+    const normalize=p=>({amount:p?.amount||'',category:CATEGORIES.includes(p?.category)?p.category:'Others',description:p?.description||p?.merchantName||'',date:(p?.date||new Date().toISOString()).slice(0,10),type:p?.type||'Expense',merchant:p?.merchant||p?.merchantName||'',gst:p?.gst||'',receiptId:p?.receiptId||'',walletId:p?.walletId||'',paymentMethod:p?.paymentMethod||''});
+    const [formData,setFormData]=useState(()=>normalize(prefill));
+    const [wallets,setWallets]=useState([]);
+    useEffect(()=>{api.get('/wallets').then(r=>setWallets(r.data.data)).catch(()=>{});},[]);
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
         setError('');
@@ -48,12 +34,7 @@ const AddExpense = () => {
     };
 
     const handleAutoFill = (data) => {
-        setFormData({
-            amount: data.amount || '',
-            category: CATEGORIES.includes(data.category) ? data.category : 'Others',
-            description: data.description || data.merchantName || '',
-            date: data.date || new Date().toISOString().split('T')[0]
-        });
+        setFormData(old=>({...old,...normalize(data),walletId:old.walletId}));
         setSuccess('Form auto-filled! Please review and save.');
     };
 
@@ -63,15 +44,11 @@ const AddExpense = () => {
         setError('');
 
         try {
-            await expenseService.createExpense(formData);
-            setSuccess('Expense added successfully!');
-            setFormData({
-                amount: '',
-                category: 'Food',
-                description: '',
-                date: new Date().toISOString().split('T')[0]
-            });
-            setTimeout(() => navigate('/dashboard'), 1500);
+            if(editId) await expenseService.updateExpense(editId,formData);
+            else await expenseService.createExpense(formData);
+            setSuccess('Transaction saved successfully!');
+            setFormData(normalize(null));
+            setTimeout(() => navigate('/expenses'), 700);
         } catch (err) {
             setError(err.response?.data?.message || 'Failed to add expense');
         } finally {
@@ -114,7 +91,7 @@ const AddExpense = () => {
             <main className="container px-3 px-sm-5 py-4 flex-grow-1" style={{ maxWidth: '48rem' }}>
                 <div className="bg-white rounded-3 shadow p-4 p-md-5">
                     <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-                        <h2 className="fs-3 fw-bold text-gray-900 mb-0">Add New Expense</h2>
+                        <h2 className="fs-3 fw-bold text-gray-900 mb-0">{editId?"Edit transaction":"Add transaction"}</h2>
 
                         {/* Quick Auto-Fill Buttons */}
                         <div className="d-flex gap-2">
@@ -148,6 +125,15 @@ const AddExpense = () => {
                     )}
 
                     <form onSubmit={handleSubmit}>
+                        <div className="row g-3 mb-3">
+                          <div className="col-sm-6"><label className="form-label" htmlFor="type">Transaction type</label><select id="type" name="type" className="form-select" value={formData.type} onChange={handleChange}><option>Expense</option><option>Income</option></select></div>
+                          <div className="col-sm-6"><label className="form-label" htmlFor="walletId">Wallet</label><select id="walletId" name="walletId" className="form-select" value={formData.walletId} onChange={handleChange}><option value="">Unassigned</option>{wallets.map(w=><option key={w._id} value={w._id}>{w.name}</option>)}</select></div>
+                          <div className="col-sm-6"><label className="form-label" htmlFor="merchant">Merchant</label><input id="merchant" name="merchant" className="form-control" maxLength={120} value={formData.merchant} onChange={handleChange}/></div>
+                          <div className="col-sm-6"><label className="form-label" htmlFor="paymentMethod">Payment method</label><select id="paymentMethod" name="paymentMethod" className="form-select" value={formData.paymentMethod} onChange={handleChange}><option value="">Unspecified</option>{['Cash','UPI','Card','Bank','Other'].map(v=><option key={v}>{v}</option>)}</select></div>
+                          <div className="col-sm-6"><label className="form-label" htmlFor="gst">GSTIN (optional)</label><input id="gst" name="gst" className="form-control" value={formData.gst} onChange={handleChange}/></div>
+                        </div>
+                        {formData.receiptId&&<p className="text-success small">Receipt attached — review extracted information before saving.</p>}
+
                         <div className="mb-4">
                             <label htmlFor="amount" className="form-label small fw-medium text-gray-700">
                                 Amount (₹) *
@@ -157,7 +143,7 @@ const AddExpense = () => {
                                 id="amount"
                                 name="amount"
                                 required
-                                min="0"
+                                min="0.01"
                                 step="0.01"
                                 value={formData.amount}
                                 onChange={handleChange}
@@ -224,7 +210,7 @@ const AddExpense = () => {
                                 disabled={loading}
                                 className="btn btn-primary flex-fill py-3 fw-medium"
                             >
-                                {loading ? 'Adding...' : 'Add Expense'}
+                                {loading ? 'Saving...' : 'Save transaction'}
                             </button>
                             <button
                                 type="button"

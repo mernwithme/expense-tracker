@@ -1,3 +1,4 @@
+import {spendingSummary} from '../services/transactionService.js';
 import mongoose from 'mongoose';
 import {
     getCategoryWiseTotals,
@@ -19,8 +20,8 @@ export const getCategoryTotals = async (req, res) => {
 
         // Default to current month if no dates provided
         const now = new Date();
-        const start = startDate ? new Date(startDate) : new Date(now.getFullYear(), now.getMonth(), 1);
-        const end = endDate ? new Date(endDate) : new Date(now.getFullYear(), now.getMonth() + 1, 0);
+        const start = startDate ? new Date(startDate) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        const end = endDate ? new Date(endDate) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()+1, 1)-1);
 
         const categoryTotals = await getCategoryWiseTotals(userId, start, end);
 
@@ -39,8 +40,7 @@ export const getCategoryTotals = async (req, res) => {
         console.error('Get category totals error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error fetching category totals',
-            error: error.message
+            message: 'Error fetching category totals'
         });
     }
 };
@@ -52,6 +52,7 @@ export const getMonthlyTrendData = async (req, res) => {
     try {
         const userId = mongoose.Types.ObjectId.createFromHexString(req.user.userId);
         const { months = 6 } = req.query;
+        if(!Number.isInteger(Number(months))||Number(months)<1||Number(months)>24)return res.status(400).json({success:false,message:"Months must be 1–24"});
 
         const monthlyTrend = await getMonthlyTrend(userId, parseInt(months));
 
@@ -64,8 +65,7 @@ export const getMonthlyTrendData = async (req, res) => {
         console.error('Get monthly trend error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error fetching monthly trend',
-            error: error.message
+            message: 'Error fetching monthly trend'
         });
     }
 };
@@ -77,6 +77,7 @@ export const getCategoryTrendData = async (req, res) => {
     try {
         const userId = mongoose.Types.ObjectId.createFromHexString(req.user.userId);
         const { months = 6 } = req.query;
+        if(!Number.isInteger(Number(months))||Number(months)<1||Number(months)>24)return res.status(400).json({success:false,message:"Months must be 1–24"});
 
         const categoryTrend = await getCategoryMonthlyTrend(userId, parseInt(months));
 
@@ -89,8 +90,7 @@ export const getCategoryTrendData = async (req, res) => {
         console.error('Get category trend error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error fetching category trend',
-            error: error.message
+            message: 'Error fetching category trend'
         });
     }
 };
@@ -117,8 +117,7 @@ export const getYearlySummaryData = async (req, res) => {
         console.error('Get yearly summary error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error fetching yearly summary',
-            error: error.message
+            message: 'Error fetching yearly summary'
         });
     }
 };
@@ -132,9 +131,9 @@ export const getOverspendingCategories = async (req, res) => {
 
         // Get current month
         const now = new Date();
-        const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+        const currentMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+        const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        const endOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()+1, 1)-1);
 
         // Get budgets for current month
         const budgets = await Budget.find({ userId, month: currentMonth });
@@ -144,16 +143,18 @@ export const getOverspendingCategories = async (req, res) => {
             {
                 $match: {
                     userId,
+                    type: {$ne:"Income"},
                     date: { $gte: startOfMonth, $lte: endOfMonth }
                 }
             },
             {
                 $group: {
                     _id: '$category',
-                    actual: { $sum: '$amount' }
+                    actual: { $sum: { $ifNull: ['$amountMinor', { $round: [{ $multiply: ['$amount',100] },0] }] } }
                 }
-            }
-        ]);
+            },
+                {$set:{actual:{$divide:['$actual',100]}}}
+            ]);
 
         // Create spending map
         const spendingMap = {};
@@ -172,7 +173,7 @@ export const getOverspendingCategories = async (req, res) => {
                     budget: budget.monthlyLimit,
                     actual: Math.round(actual * 100) / 100,
                     overspent: Math.round(overspent * 100) / 100,
-                    percentageOver: Math.round(((actual / budget.monthlyLimit) - 1) * 100)
+                    percentageOver: budget.monthlyLimit>0?Math.round(((actual / budget.monthlyLimit) - 1) * 100):null
                 };
             })
             .filter(item => item.overspent > 0)
@@ -191,8 +192,7 @@ export const getOverspendingCategories = async (req, res) => {
         console.error('Get overspending categories error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error fetching overspending categories',
-            error: error.message
+            message: 'Error fetching overspending categories'
         });
     }
 };
@@ -204,6 +204,7 @@ export const getTopSpendingCategories = async (req, res) => {
     try {
         const userId = mongoose.Types.ObjectId.createFromHexString(req.user.userId);
         const { limit = 5, startDate, endDate } = req.query;
+        if(!Number.isInteger(Number(limit))||Number(limit)<1||Number(limit)>20)return res.status(400).json({success:false,message:"Invalid limit"});
 
         const topCategories = await getTopCategories(userId, parseInt(limit), startDate, endDate);
 
@@ -216,8 +217,7 @@ export const getTopSpendingCategories = async (req, res) => {
         console.error('Get top categories error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error fetching top categories',
-            error: error.message
+            message: 'Error fetching top categories'
         });
     }
 };
@@ -231,9 +231,9 @@ export const getDashboardAnalytics = async (req, res) => {
 
         // Get current month
         const now = new Date();
-        const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+        const currentMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+        const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        const endOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()+1, 1)-1);
 
         // Fetch all analytics data in parallel
         const [
@@ -251,16 +251,18 @@ export const getDashboardAnalytics = async (req, res) => {
                 {
                     $match: {
                         userId,
+                        type: {$ne:"Income"},
                         date: { $gte: startOfMonth, $lte: endOfMonth }
                     }
                 },
                 {
                     $group: {
                         _id: null,
-                        total: { $sum: '$amount' },
+                        total: { $sum: { $ifNull: ['$amountMinor', { $round: [{ $multiply: ['$amount',100] },0] }] } },
                         count: { $sum: 1 }
                     }
-                }
+                },
+                {$set:{total:{$divide:['$total',100]}}}
             ])
         ]);
 
@@ -279,12 +281,15 @@ export const getDashboardAnalytics = async (req, res) => {
         });
 
         const currentMonthTotal = actualSpending.length > 0 ? actualSpending[0].total : 0;
+        const cashFlow=await spendingSummary(userId,{startDate:startOfMonth.toISOString(),endDate:endOfMonth.toISOString()});
 
         res.status(200).json({
             success: true,
             data: {
                 currentMonth: {
                     total: Math.round(currentMonthTotal * 100) / 100,
+                    totalIncome:cashFlow.totalIncome,
+                    netCashFlow:cashFlow.netCashFlow,
                     expenseCount: actualSpending.length > 0 ? actualSpending[0].count : 0,
                     totalBudget: Math.round(totalBudget * 100) / 100,
                     budgetUsed: Math.round(budgetUsed * 100) / 100,
@@ -301,8 +306,7 @@ export const getDashboardAnalytics = async (req, res) => {
         console.error('Get dashboard analytics error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error fetching dashboard analytics',
-            error: error.message
+            message: 'Error fetching dashboard analytics'
         });
     }
 };

@@ -11,10 +11,9 @@ const receiptImageSchema = new mongoose.Schema({
         type: String,
         required: true
     },
-    imageUrl: {
-        type: String,
-        required: true
-    },
+    imageUrl: {type:String,select:false},
+    image: {type:Buffer,select:false},
+    contentType: String,
     extractedData: {
         merchantName: { type: String, default: '' },
         amount: { type: Number, default: 0 },

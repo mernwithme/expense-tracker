@@ -24,9 +24,10 @@ const reportHistorySchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['pending', 'sent', 'failed'],
+        enum: ['pending', 'processing', 'sent', 'failed'],
         default: 'pending'
     },
+    leaseUntil: Date,
     retryCount: {
         type: Number,
         default: 0

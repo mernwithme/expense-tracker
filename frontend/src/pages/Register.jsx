@@ -10,6 +10,7 @@ const Register = () => {
 
     // Step management: 1 = Email, 2 = OTP, 3 = Password
     const [step, setStep] = useState(1);
+    const [verificationToken,setVerificationToken]=useState('');
 
     const [formData, setFormData] = useState({
         name: '',
@@ -141,7 +142,8 @@ const Register = () => {
         }
 
         try {
-            await authService.verifyOtp(formData.email, otpString);
+            const result=await authService.verifyOtp(formData.email, otpString);
+            setVerificationToken(result.data.verificationToken);
             setSuccess('Email verified successfully!');
             setStep(3);
         } catch (err) {
@@ -193,18 +195,16 @@ const Register = () => {
             return;
         }
 
-        if (formData.password.length < 6) {
-            setError('Password must be at least 6 characters');
+        if (formData.password.length < 8) {
+            setError('Password must be at least 8 characters');
             setLoading(false);
             return;
         }
 
         try {
             const { name, email, password } = formData;
-            const userData = { name, email, password };
-            console.log('Attempting registration with:', { name, email });
-            const response = await register(userData);
-            console.log('Registration successful:', response);
+            const userData = { name, email, password, verificationToken };
+            await register(userData);
             navigate('/dashboard');
         } catch (err) {
             console.error('Registration error:', err);

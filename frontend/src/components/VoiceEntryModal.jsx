@@ -16,7 +16,7 @@ const VoiceEntryModal = ({ isOpen, onClose, onApplyData }) => {
                 const rec = new SpeechRecognition();
                 rec.continuous = false;
                 rec.interimResults = true;
-                rec.lang = 'en-US';
+                rec.lang = 'en-IN';
 
                 rec.onresult = (event) => {
                     let current = '';
@@ -37,6 +37,7 @@ const VoiceEntryModal = ({ isOpen, onClose, onApplyData }) => {
                 };
 
                 setRecognition(rec);
+                return()=>rec.abort();
             }
         }
     }, []);

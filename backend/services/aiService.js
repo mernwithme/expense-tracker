@@ -1,15 +1,11 @@
 import OpenAI from 'openai';
 
-let openai = null;
-if (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY !== 'sk-your-openai-api-key-here') {
-    openai = new OpenAI({
-        apiKey: process.env.OPENAI_API_KEY
-    });
-}
+const getOpenAI=()=>process.env.OPENAI_API_KEY&&process.env.OPENAI_API_KEY!=='sk-your-openai-api-key-here'?new OpenAI({apiKey:process.env.OPENAI_API_KEY,timeout:15000}):null;
 
 export const generateSpendingInsights = async (data) => {
     try {
         
+        const openai=getOpenAI();
         if (!openai) {
             return generateMockInsights(data);
         }
@@ -51,7 +47,7 @@ Instructions:
 Generate the AI insight text now.`;
 
         const completion = await openai.chat.completions.create({
-            model: 'gpt-3.5-turbo',
+            model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
             messages: [
                 { role: 'system', content: systemPrompt },
                 { role: 'user', content: userPrompt }
@@ -71,6 +67,7 @@ Generate the AI insight text now.`;
 
 export const generateSavingTips = async (categoryTotals, budgetStatus) => {
     try {
+        const openai=getOpenAI();
         if (!openai) {
             return generateMockSavingTips(categoryTotals);
         }
@@ -87,7 +84,7 @@ Requirements:
 - Format as a numbered list`;
 
         const completion = await openai.chat.completions.create({
-            model: 'gpt-3.5-turbo',
+            model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
             messages: [
                 { role: 'system', content: 'You are a financial advisor providing practical saving tips.' },
                 { role: 'user', content: prompt }
@@ -106,6 +103,7 @@ Requirements:
 
 export const predictOverspendingRisk = async (monthlyTrend, currentMonthSpending, budgets) => {
     try {
+        const openai=getOpenAI();
         if (!openai) {
             return generateMockPrediction(monthlyTrend, currentMonthSpending);
         }
@@ -125,7 +123,7 @@ Provide:
 Keep response concise and clear.`;
 
         const completion = await openai.chat.completions.create({
-            model: 'gpt-3.5-turbo',
+            model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
             messages: [
                 { role: 'system', content: 'You are a financial risk analyst predicting spending risks.' },
                 { role: 'user', content: prompt }

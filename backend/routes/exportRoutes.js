@@ -63,7 +63,7 @@ router.get('/csv', async (req, res) => {
             });
         }
 
-        const total = expenses.reduce((sum, exp) => sum + exp.amount, 0);
+        const total = expenses.reduce((sum, exp) => sum + (exp.amountMinor ?? Math.round(exp.amount*100)), 0)/100;
         const summary = {
             total,
             count: expenses.length,
@@ -79,8 +79,7 @@ router.get('/csv', async (req, res) => {
         console.error('CSV export error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error exporting CSV',
-            error: error.message
+            message: 'Error exporting CSV'
         });
     }
 });
@@ -98,13 +97,13 @@ router.get('/excel', async (req, res) => {
             });
         }
 
-        const total = expenses.reduce((sum, exp) => sum + exp.amount, 0);
+        const total = expenses.reduce((sum, exp) => sum + (exp.amountMinor ?? Math.round(exp.amount*100)), 0)/100;
         const summary = {
             total,
             count: expenses.length,
             avgExpense: total / expenses.length
         };
-        const excelBuffer = generateExcel(expenses, summary);
+        const excelBuffer = await generateExcel(expenses, summary);
         const filename = `expenses_${new Date().toISOString().split('T')[0]}.xlsx`;
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -114,8 +113,7 @@ router.get('/excel', async (req, res) => {
         console.error('Excel export error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error exporting Excel',
-            error: error.message
+            message: 'Error exporting Excel'
         });
     }
 });
@@ -137,7 +135,7 @@ router.get('/pdf', async (req, res) => {
             });
         }
 
-        const total = expenses.reduce((sum, exp) => sum + exp.amount, 0);
+        const total = expenses.reduce((sum, exp) => sum + (exp.amountMinor ?? Math.round(exp.amount*100)), 0)/100;
         const summary = {
             total,
             count: expenses.length,
@@ -155,8 +153,7 @@ router.get('/pdf', async (req, res) => {
         console.error('PDF export error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error exporting PDF',
-            error: error.message
+            message: 'Error exporting PDF'
         });
     }
 });

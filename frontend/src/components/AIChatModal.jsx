@@ -1,11 +1,15 @@
 import { useState, useEffect } from 'react';
 import aiService from '../services/aiService';
+import api from '../services/api';
 
 const AIChatModal = ({ isOpen, onClose }) => {
     const [query, setQuery] = useState('');
     const [messages, setMessages] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [drafts,setDrafts]=useState([]);
+    const [draftBusy,setDraftBusy]=useState(false);
+    const resolveDraft=async(id,action)=>{setDraftBusy(true);try{await api.post('/ai/drafts/'+id+'/'+action);setDrafts(list=>list.filter(d=>d.id!==id));setMessages(list=>[...list,{sender:'ai',text:action==='approve'?'Transaction saved.':'Draft rejected.'}]);}catch(e){setError(e.response?.data?.message||'Unable to process draft');}finally{setDraftBusy(false);}};
 
     const exampleQuestions = [
         "Where did I spend the most this month?",
@@ -57,7 +61,8 @@ const AIChatModal = ({ isOpen, onClose }) => {
         try {
             const res = await aiService.sendChatMessage(textToSend);
             if (res.success) {
-                setMessages([...newMsgList, { sender: 'ai', text: res.data.response }]);
+                setMessages([...newMsgList, { sender: 'ai', text: res.data.response+'\n\nSource: '+res.data.source+(res.data.executions?.length?' · '+res.data.executions.join(', '):'') }]);
+                setDrafts(old=>[...old,...(res.data.drafts||[])]);
             }
         } catch (err) {
             setError(err.response?.data?.message || 'AI Assistant is currently unavailable.');
@@ -106,6 +111,7 @@ const AIChatModal = ({ isOpen, onClose }) => {
                                 </div>
                             ))}
 
+                            {drafts.map(d=><div className="card p-3 border-warning" key={d.id}><h6>Transaction draft — approval required</h6><strong>₹{d.amount} · {d.type}</strong><p>{d.description} · {d.category} · {String(d.date).slice(0,10)}</p><div className="d-flex gap-2"><button disabled={draftBusy} className="btn btn-success btn-sm" onClick={()=>resolveDraft(d.id,'approve')}>Confirm transaction</button><button disabled={draftBusy} className="btn btn-outline-secondary btn-sm" onClick={()=>resolveDraft(d.id,'reject')}>Reject</button></div></div>)}
                             {loading && (
                                 <div className="d-flex justify-content-start">
                                     <div className="p-3 bg-white text-muted border rounded-3 d-flex align-items-center gap-2">

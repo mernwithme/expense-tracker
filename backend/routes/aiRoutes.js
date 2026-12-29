@@ -4,9 +4,9 @@ import {
     getSavingTips,
     predictRisk,
     getCachedInsights,
-    handleAIChat,
     getAIChatHistory
 } from '../controllers/aiController.js';
+import {agentChat,approveDraft,rejectDraft} from '../controllers/agentController.js';
 import { authenticateToken } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
@@ -17,7 +17,9 @@ router.get('/predict-risk', predictRisk);
 router.get('/cached', getCachedInsights);
 
 // Interactive Chat Endpoints
-router.post('/chat', handleAIChat);
+router.post('/chat', agentChat);
+router.post('/drafts/:id/approve',approveDraft);
+router.post('/drafts/:id/reject',rejectDraft);
 router.get('/chat/history', getAIChatHistory);
 
 export default router;

@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import expenseService from '../services/expenseService';
+import {Link} from 'react-router-dom';
 
-const CATEGORIES = ['All', 'Food', 'Travel', 'Rent', 'Shopping', 'Entertainment', 'Healthcare', 'Bills', 'Education', 'Others'];
+const CATEGORIES = ['All', 'Food', 'Travel', 'Rent', 'Shopping', 'Entertainment', 'Healthcare', 'Bills', 'Education', 'Others','Salary','Freelance','Interest','Gift'];
 
 const TransactionHistoryCard = () => {
     const [expenses, setExpenses] = useState([]);
@@ -9,20 +10,22 @@ const TransactionHistoryCard = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('All');
     const [deletingId, setDeletingId] = useState(null);
+    const [skip,setSkip]=useState(0),[pagination,setPagination]=useState({total:0}),[error,setError]=useState(''),[type,setType]=useState(''),[startDate,setStartDate]=useState(''),[endDate,setEndDate]=useState(''),[sort,setSort]=useState('newest');
 
     const fetchExpenses = useCallback(async () => {
         try {
             setLoading(true);
-            const params = {};
+            const params = {limit:20,skip,search:searchQuery,type,startDate,endDate,sort};
             if (selectedCategory !== 'All') params.category = selectedCategory;
             const res = await expenseService.getExpenses(params);
             setExpenses(res.data?.expenses || []);
+            setPagination(res.data.pagination);setError('');
         } catch (err) {
-            console.error('Failed to fetch transaction history:', err);
+            setError(err.response?.data?.message||'Unable to fetch transactions');
         } finally {
             setLoading(false);
         }
-    }, [selectedCategory]);
+    }, [selectedCategory,skip,searchQuery,type,startDate,endDate,sort]);
 
     useEffect(() => {
         fetchExpenses();
@@ -33,24 +36,16 @@ const TransactionHistoryCard = () => {
         try {
             setDeletingId(id);
             await expenseService.deleteExpense(id);
-            setExpenses(expenses.filter(e => e._id !== id));
+            await fetchExpenses();
         } catch (err) {
             console.error('Failed to delete expense record:', err);
-            alert('Failed to delete expense record.');
+            setError('Failed to delete transaction.');
         } finally {
             setDeletingId(null);
         }
     };
 
-    const filteredExpenses = expenses.filter(exp => {
-        const query = searchQuery.toLowerCase();
-        const desc = (exp.description || '').toLowerCase();
-        const cat = (exp.category || '').toLowerCase();
-        const merchant = (exp.merchant || '').toLowerCase();
-        const amount = String(exp.amount || '');
-        return desc.includes(query) || cat.includes(query) || merchant.includes(query) || amount.includes(query);
-    });
-
+    const filteredExpenses=expenses;
     const getCategoryBadgeClass = (category) => {
         switch (category) {
             case 'Food': return 'bg-success text-white';
@@ -81,7 +76,7 @@ const TransactionHistoryCard = () => {
                         placeholder="Search transactions..."
                         style={{ maxWidth: '200px' }}
                         value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onChange={(e) => {setSearchQuery(e.target.value);setSkip(0);}}
                     />
 
                     {/* Category Filter */}
@@ -89,7 +84,7 @@ const TransactionHistoryCard = () => {
                         className="form-select form-select-sm"
                         style={{ maxWidth: '160px' }}
                         value={selectedCategory}
-                        onChange={(e) => setSelectedCategory(e.target.value)}
+                        onChange={(e) => {setSelectedCategory(e.target.value);setSkip(0);}}
                     >
                         {CATEGORIES.map(cat => (
                             <option key={cat} value={cat}>{cat}</option>
@@ -98,6 +93,13 @@ const TransactionHistoryCard = () => {
                 </div>
             </div>
 
+            <div className="d-flex flex-wrap gap-2 p-3 border-bottom">
+                <select aria-label="Transaction type" className="form-select w-auto" value={type} onChange={e=>{setType(e.target.value);setSkip(0);}}><option value="">All types</option><option>Expense</option><option>Income</option></select>
+                <input aria-label="Start date" type="date" className="form-control w-auto" value={startDate} onChange={e=>{setStartDate(e.target.value);setSkip(0);}}/>
+                <input aria-label="End date" type="date" className="form-control w-auto" value={endDate} onChange={e=>{setEndDate(e.target.value);setSkip(0);}}/>
+                <select aria-label="Sort transactions" className="form-select w-auto" value={sort} onChange={e=>{setSort(e.target.value);setSkip(0);}}><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="amount">Highest amount</option></select>
+            </div>
+            {error&&<div className="alert alert-danger m-3">{error}</div>}
             {loading ? (
                 <div className="py-5 text-center">
                     <div className="spinner-border spinner-border-sm text-primary mb-2" role="status"></div>
@@ -147,7 +149,7 @@ const TransactionHistoryCard = () => {
                                         <td className={`text-end fw-bold fs-6 ${isIncome ? 'text-success' : 'text-gray-900'}`}>
                                             {isIncome ? '+' : '-'}₹{exp.amount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                                         </td>
-                                        <td className="text-center">
+                                        <td className="text-center"><Link className="btn btn-outline-primary btn-sm me-2" to="/expenses/new" state={{editId:exp._id,prefill:exp}}>Edit</Link>
                                             <button
                                                 onClick={() => handleDelete(exp._id)}
                                                 disabled={deletingId === exp._id}
@@ -178,6 +180,11 @@ const TransactionHistoryCard = () => {
                     <p className="small text-muted mb-0">Try clearing filters or add a new expense!</p>
                 </div>
             )}
+            <div className="d-flex justify-content-between align-items-center p-3">
+              <button className="btn btn-outline-secondary btn-sm" disabled={skip===0||loading} onClick={()=>setSkip(s=>Math.max(0,s-20))}>Previous</button>
+              <span className="small">{pagination.total?skip+1:0}–{Math.min(skip+20,pagination.total)} of {pagination.total}</span>
+              <button className="btn btn-outline-secondary btn-sm" disabled={!pagination.hasMore||loading} onClick={()=>setSkip(s=>s+20)}>Next</button>
+            </div>
         </div>
     );
 };

@@ -189,6 +189,7 @@ const Dashboard = () => {
                             <p className="small text-gray-600 mb-0">Welcome, {user?.name}!</p>
                         </div>
                         <div className="d-flex gap-3">
+                            <Link to="/finance" className="btn btn-primary px-4 py-2">Finance workspace</Link>
                             <Link to="/settings" className="btn btn-outline-primary px-4 py-2 d-none d-sm-block">
                                 <i className="bi bi-gear me-2"></i> Settings
                             </Link>
@@ -204,6 +205,8 @@ const Dashboard = () => {
             </header>
 
             <main className="container-fluid px-3 px-sm-5 px-lg-8 py-4 flex-grow-1">
+                {analytics?.currentMonth&&<div className="row g-3 mb-4"><div className="col-md-6"><div className="card shadow-sm border-0 p-3"><span className="small text-muted">Monthly income</span><strong className="fs-4 text-success">₹{Number(analytics.currentMonth.totalIncome||0).toLocaleString('en-IN',{minimumFractionDigits:2})}</strong></div></div><div className="col-md-6"><div className="card shadow-sm border-0 p-3"><span className="small text-muted">Net cash flow</span><strong className="fs-4">₹{Number(analytics.currentMonth.netCashFlow||0).toLocaleString('en-IN',{minimumFractionDigits:2})}</strong></div></div></div>}
+
                 {error && <ErrorMessage message={error} onRetry={fetchDashboardData} />}
 
                 {/* Main Metrics Cards */}

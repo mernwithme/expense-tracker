@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
 import { Parser } from 'json2csv';
-import XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
+const safeCell=value=>/^[=+\-@\t\r]/.test(String(value))?"'"+value:value;
 
 /**
  * Generate CSV from expenses array
@@ -19,7 +20,7 @@ export const generateCSV = (expenses, summary = {}) => {
             date: new Date(expense.date).toLocaleDateString('en-IN'),
             category: expense.category,
             amount: `₹${expense.amount.toFixed(2)}`,
-            description: expense.description,
+            description: safeCell(expense.description),
             type: expense.type || 'Expense'
         }));
 
@@ -28,10 +29,10 @@ export const generateCSV = (expenses, summary = {}) => {
 
         if (summary.total) {
             csv += '\n\n--- SUMMARY ---\n';
-            csv += `Total Expenses,₹${summary.total.toFixed(2)}\n`;
-            csv += `Expense Count,${summary.count}\n`;
+            csv += `Transaction Total,₹${summary.total.toFixed(2)}\n`;
+            csv += `Transaction Count,${summary.count}\n`;
             if (summary.avgExpense) {
-                csv += `Average Expense,₹${summary.avgExpense.toFixed(2)}\n`;
+                csv += `Average Transaction,₹${summary.avgExpense.toFixed(2)}\n`;
             }
         }
 
@@ -46,7 +47,7 @@ export const generateCSV = (expenses, summary = {}) => {
 /**
  * Generate Excel buffer from expenses array
  */
-export const generateExcel = (expenses, summary = {}) => {
+export const generateExcel = async (expenses, summary = {}) => {
     try {
         const data = expenses.map(expense => ({
             Date: new Date(expense.date).toLocaleDateString('en-IN'),
@@ -65,11 +66,12 @@ export const generateExcel = (expenses, summary = {}) => {
             });
         }
 
-        const worksheet = XLSX.utils.json_to_sheet(data);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, 'Expenses');
-
-        return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('Transactions');
+        worksheet.columns = ['Date','Category','Amount','Description','Type'].map(key=>({header:key,key,width:key==='Description'?45:20}));
+        worksheet.addRows(data);
+        worksheet.getRow(1).font={bold:true};
+        return Buffer.from(await workbook.xlsx.writeBuffer());
     } catch (error) {
         console.error('Excel generation error:', error);
         throw new Error('Failed to generate Excel file');
@@ -109,11 +111,11 @@ export const generatePDF = (expenses, summary = {}, userName = 'User') => {
                 doc.moveDown(0.5);
 
                 doc.fontSize(10).font('Helvetica')
-                    .text(`Total Expenses: ₹${summary.total.toFixed(2)}`);
+                    .text(`Transaction Total: ₹${summary.total.toFixed(2)}`);
                 doc.text(`Number of Transactions: ${summary.count}`);
 
                 if (summary.avgExpense) {
-                    doc.text(`Average Expense: ₹${summary.avgExpense.toFixed(2)}`);
+                    doc.text(`Average Transaction: ₹${summary.avgExpense.toFixed(2)}`);
                 }
 
                 if (summary.startDate && summary.endDate) {

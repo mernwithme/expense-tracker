@@ -1,40 +1,22 @@
-import mongoose from 'mongoose';
-
-const otpSchema = new mongoose.Schema({
+import mongoose from "mongoose";
+const otpSchema = new mongoose.Schema(
+  {
     email: {
-        type: String,
-        required: [true, 'Email is required'],
-        lowercase: true,
-        trim: true,
-        index: true
+      type: String,
+      required: true,
+      lowercase: true,
+      trim: true,
+      unique: true,
     },
-    otp: {
-        type: String,
-        required: [true, 'OTP is required']
-    },
-    expiresAt: {
-        type: Date,
-        required: true
-    },
-    verified: {
-        type: Boolean,
-        default: false
-    },
-    attempts: {
-        type: Number,
-        default: 1
-    },
-    lastSentAt: {
-        type: Date,
-        default: Date.now
-    }
-}, {
-    timestamps: true
-});
-
-// TTL index — MongoDB automatically deletes expired OTP documents
+    otpHash: { type: String, required: true, select: false },
+    expiresAt: { type: Date, required: true },
+    verified: { type: Boolean, default: false },
+    verificationHash: { type: String, select: false },
+    attempts: { type: Number, default: 1 },
+    failedAttempts: { type: Number, default: 0 },
+    lastSentAt: { type: Date, default: Date.now },
+  },
+  { timestamps: true },
+);
 otpSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-
-const Otp = mongoose.model('Otp', otpSchema);
-
-export default Otp;
+export default mongoose.model("Otp", otpSchema);
