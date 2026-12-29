@@ -1,10 +1,14 @@
-import api, { setAccessToken, refreshSession } from "./api";
-const clearLegacy = () =>
-  ["accessToken", "refreshToken", "user"].forEach((k) =>
-    localStorage.removeItem(k),
-  );
+import api, { setAccessToken, refreshSession, waitForRefresh, withSessionLock } from "./api";
+const clearLegacy = () => {
+  try {
+    ["accessToken", "refreshToken", "user"].forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // A browser that disables localStorage can still authenticate via cookies.
+  }
+};
 const signIn = async (path, payload) => {
-  const { data } = await api.post(path, payload);
+  await waitForRefresh();
+  const { data } = await withSessionLock(() => api.post(path, payload));
   if (data.success) {
     clearLegacy();
     setAccessToken(data.data.accessToken);
@@ -16,7 +20,8 @@ export const authService = {
   login: (body) => signIn("/auth/login", body),
   async logout() {
     try {
-      await api.post("/auth/logout");
+      await waitForRefresh();
+      await withSessionLock(() => api.post("/auth/logout"));
     } finally {
       setAccessToken(null);
       clearLegacy();

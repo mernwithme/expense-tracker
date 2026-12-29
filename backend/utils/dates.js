@@ -1,5 +1,5 @@
-const invalid = () =>
-  Object.assign(new Error("Invalid date range"), { status: 400 });
+const invalid = (message = "Invalid date range") =>
+  Object.assign(new Error(message), { status: 400 });
 export function dateValue(value) {
   if (typeof value !== "string" && !(value instanceof Date)) throw invalid();
   const d = new Date(value);
@@ -23,7 +23,7 @@ export function range(start, end) {
     } else q.$lte = d;
   }
   if (q.$gte && ((q.$lt && q.$gte >= q.$lt) || (q.$lte && q.$gte > q.$lte)))
-    throw invalid();
+    throw invalid("End date cannot be before start date.");
   return q;
 }
 export function monthBounds(date = new Date()) {

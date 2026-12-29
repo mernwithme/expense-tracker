@@ -1,62 +1,74 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import authService from "../services/authService";
-import {useQueryClient} from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 const AuthContext = createContext(null);
 // eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext);
 export const AuthProvider = ({ children }) => {
-  const queryClient=useQueryClient();
-  const [user, setUser] = useState(null),
-    [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [restoreError, setRestoreError] = useState("");
+  const attempt = useRef(0);
+  const retryRestore = useCallback(async () => {
+    const id = ++attempt.current;
+    setLoading(true);
+    setRestoreError("");
+    try {
+      const data = await authService.restore();
+      if (attempt.current === id) setUser(data.user);
+    } catch (error) {
+      if (attempt.current !== id) return;
+      if (error.response?.status === 401) setUser(null);
+      else setRestoreError("Unable to restore your session. Check your connection and try again.");
+    } finally {
+      if (attempt.current === id) setLoading(false);
+    }
+  }, []);
   useEffect(() => {
-    let mounted = true;
-    const expire = () => {queryClient.clear();setUser(null);};
+    const expire = () => {
+      ++attempt.current;
+      queryClient.clear();
+      setUser(null);
+      setRestoreError("");
+      setLoading(false);
+    };
     window.addEventListener("expenseiq:session-expired", expire);
-    authService
-      .restore()
-      .then((data) => {
-        if (mounted) setUser(data.user);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
+    retryRestore();
     return () => {
-      mounted = false;
+      // Invalidate pending asynchronous work, not a DOM ref.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      ++attempt.current;
       window.removeEventListener("expenseiq:session-expired", expire);
     };
-  }, [queryClient]);
-  const login = async (body) => {
+  }, [queryClient, retryRestore]);
+  const signIn = async (fn, body) => {
+    ++attempt.current;
     queryClient.clear();
-    const res = await authService.login(body);
-    setUser(res.data.user);
-    return res;
+    try {
+      const res = await fn(body);
+      setUser(res.data.user);
+      setRestoreError("");
+      return res;
+    } finally {
+      setLoading(false);
+    }
   };
-  const register = async (body) => {
-    queryClient.clear();
-    const res = await authService.register(body);
-    setUser(res.data.user);
-    return res;
-  };
+  const login = (body) => signIn(authService.login, body);
+  const register = (body) => signIn(authService.register, body);
   const logout = async () => {
+    ++attempt.current;
     try {
       await authService.logout();
     } finally {
       queryClient.clear();
       setUser(null);
+      setRestoreError("");
+      setLoading(false);
     }
   };
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        loading,
-        isAuthenticated: !!user,
-        login,
-        register,
-        logout,
-      }}
-    >
+    <AuthContext.Provider value={{ user, loading, restoreError, retryRestore, isAuthenticated: !!user, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

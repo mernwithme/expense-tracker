@@ -203,14 +203,15 @@ const Settings = () => {
                                     )}
                                 </button>
                                 
+                                {import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEV_REPORT_TRIGGER === "1" && <>
                                 <hr className="my-4 text-gray-300" />
-                                
                                 <button 
                                     className="btn btn-outline-secondary w-100 py-2 fw-semibold" 
                                     onClick={handleManualTrigger}
                                 >
                                     <i className="bi bi-lightning-charge me-2"></i> Developer: Trigger Report Now
                                 </button>
+                                </>}
                             </div>
                         </div>
                     </div>

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { categories, validCategory } from '../utils/categories.js';
 
 const expenseSchema = new mongoose.Schema({
     userId: {
@@ -28,8 +29,16 @@ const expenseSchema = new mongoose.Schema({
         type: String,
         required: [true, 'Category is required'],
         enum: {
-            values: ['Food', 'Travel', 'Rent', 'Shopping', 'Entertainment', 'Healthcare', 'Bills', 'Education', 'Others', 'Salary', 'Freelance', 'Interest', 'Gift'],
+            values: categories,
             message: '{VALUE} is not a valid category'
+        },
+        validate: {
+            validator: function (value) {
+                // Do not rewrite or invalidate untouched legacy documents.
+                return (!this.isNew && !this.isModified('category') && !this.isModified('type'))
+                    || validCategory(this.type || 'Expense', value);
+            },
+            message: 'Choose a valid category for the transaction type.'
         },
         index: true
     },

@@ -5,21 +5,8 @@ import ReceiptImage from "../models/ReceiptImage.js";
 import AIInsight from "../models/AIInsight.js";
 import { toMinor, fromMinor, minorExpression } from "../utils/money.js";
 import { dateValue, range, monthBounds } from "../utils/dates.js";
-export const categories = [
-  "Food",
-  "Travel",
-  "Rent",
-  "Shopping",
-  "Entertainment",
-  "Healthcare",
-  "Bills",
-  "Education",
-  "Others",
-  "Salary",
-  "Freelance",
-  "Interest",
-  "Gift",
-];
+import { categories, assertCategory } from "../utils/categories.js";
+export { categories };
 const invalid = (msg, status = 400) =>
   Object.assign(new Error(msg), { status });
 export const objectId = (value) => {
@@ -44,11 +31,9 @@ const text = (value, max, required = false) => {
 export async function transactionValues(userId, body, { session } = {}) {
   const amountMinor = toMinor(body.amount);
   const type = body.type || "Expense";
-  if (
-    !["Income", "Expense"].includes(type) ||
-    !categories.includes(body.category)
-  )
-    throw invalid("Invalid transaction type or category");
+  if (!["Income", "Expense"].includes(type))
+    throw invalid("Invalid transaction type");
+  assertCategory(type, body.category);
   const data = {
     userId,
     amountMinor,
@@ -112,6 +97,7 @@ export function transactionQuery(userId, params = {}) {
   if (params.type) {
     if (!["Expense", "Income"].includes(params.type))
       throw invalid("Invalid type");
+    if (q.category) assertCategory(params.type, q.category);
     q.type = params.type;
   }
   if (params.walletId) q.walletId = objectId(params.walletId);

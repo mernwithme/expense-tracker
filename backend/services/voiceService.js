@@ -1,3 +1,5 @@
+import { validCategory } from '../utils/categories.js';
+
 export const parseVoiceText = (text) => {
     if (!text || typeof text !== 'string') {
         return {
@@ -22,13 +24,18 @@ export const parseVoiceText = (text) => {
 
     // 2. Type Detection
     let type = 'Expense';
-    if (/\b(salary|income|earned|received|credit|paycheck)\b/i.test(lower)) {
+    if (/\b(salary|income|earned|received|credit|paycheck|freelance|payroll)\b/i.test(lower)) {
         type = 'Income';
     }
 
     // 3. Category Detection
     let category = type==='Income'&&/salary|paycheck/i.test(lower)?'Salary':'Others';
-    if (/pizza|burger|food|dinner|lunch|breakfast|restaurant|swiggy|zomato|coffee|tea|snacks|grocery|eat|meal/i.test(lower)) {
+    if (type === 'Income') {
+        if (/salary|paycheck|payroll/i.test(lower)) category = 'Salary';
+        else if (/freelance|contract/i.test(lower)) category = 'Freelance';
+        else if (/interest/i.test(lower)) category = 'Interest';
+        else if (/gift/i.test(lower)) category = 'Gift';
+    } else if (/pizza|burger|food|dinner|lunch|breakfast|restaurant|swiggy|zomato|coffee|tea|snacks|grocery|eat|meal/i.test(lower)) {
         category = 'Food';
     } else if (/rent|flat|house|apartment/i.test(lower)) {
         category = 'Rent';
@@ -45,6 +52,8 @@ export const parseVoiceText = (text) => {
     } else if (/school|college|fee|course|book|tuition|education/i.test(lower)) {
         category = 'Education';
     }
+
+    if (!validCategory(type, category)) category = 'Others';
 
     // 4. Date Extraction
     let date = new Date().toISOString().split('T')[0];

@@ -2,6 +2,7 @@ import RecurringRule from "../models/RecurringRule.js";
 import Expense from "../models/Expense.js";
 import { createTransaction } from "./transactionService.js";
 import { notify } from "./notificationService.js";
+import { validCategory } from "../utils/categories.js";
 export function nextOccurrence(value, frequency, anchorDay) {
   const date = new Date(value);
   if (frequency === "weekly") {
@@ -28,6 +29,15 @@ export async function processRecurring(now = new Date()) {
   for (const rule of due) {
     const scheduled = rule.nextRun,
       key = "recurring:" + rule.id + ":" + scheduled.toISOString().slice(0, 10);
+    // Old rules may predate category validation. Keep their template and past records intact;
+    // pause them visibly rather than create misclassified transactions or block other jobs.
+    if (!validCategory(rule.template.type || "Expense", rule.template.category)) {
+      await notify(rule.userId, "recurring-category:" + rule.id,
+        "Recurring rule needs attention",
+        "Paused because its category does not match its transaction type. Create a replacement rule with a valid category.");
+      await RecurringRule.updateOne({ _id: rule._id, nextRun: scheduled, active: true }, { $set: { active: false } });
+      continue;
+    }
     try {
       await createTransaction(
         rule.userId,

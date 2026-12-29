@@ -1,8 +1,8 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
 const ProtectedRoute = ({ children }) => {
-    const { isAuthenticated, loading } = useAuth();
+    const { isAuthenticated, loading, restoreError, retryRestore } = useAuth();
 
     if (loading) {
         return (
@@ -14,6 +14,15 @@ const ProtectedRoute = ({ children }) => {
         );
     }
 
+    if (restoreError) {
+        return (
+            <main className="min-vh-100 d-flex flex-column align-items-center justify-content-center gap-3 p-4">
+                <p role="alert" className="alert alert-warning">{restoreError}</p>
+                <button className="btn btn-primary" onClick={retryRestore}>Retry session</button>
+                <Link to="/login">Sign in instead</Link>
+            </main>
+        );
+    }
     if (!isAuthenticated) {
         return <Navigate to="/login" replace />;
     }

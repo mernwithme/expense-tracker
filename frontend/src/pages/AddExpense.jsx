@@ -7,7 +7,7 @@ import Footer from '../components/Common/Footer';
 import ReceiptScanModal from '../components/ReceiptScanModal';
 import VoiceEntryModal from '../components/VoiceEntryModal';
 
-const CATEGORIES = ['Food', 'Travel', 'Rent', 'Shopping', 'Entertainment', 'Healthcare', 'Bills', 'Education', 'Others','Salary','Freelance','Interest','Gift'];
+import { categoriesForType, validCategory } from "../utils/categories";
 
 const AddExpense = () => {
     const navigate = useNavigate();
@@ -23,12 +23,19 @@ const AddExpense = () => {
     const prefill = location.state?.prefill;
 
     const editId=location.state?.editId;
-    const normalize=p=>({amount:p?.amount||'',category:CATEGORIES.includes(p?.category)?p.category:'Others',description:p?.description||p?.merchantName||'',date:(p?.date||new Date().toISOString()).slice(0,10),type:p?.type||'Expense',merchant:p?.merchant||p?.merchantName||'',gst:p?.gst||'',receiptId:p?.receiptId||'',walletId:p?.walletId||'',paymentMethod:p?.paymentMethod||''});
+    const normalize=p=> {
+        const type=p?.type==='Income'?'Income':'Expense';
+        return {amount:p?.amount||'',category:p && !validCategory(type,p.category)?'':p?.category||'Others',description:p?.description||p?.merchantName||'',date:(p?.date||new Date().toISOString()).slice(0,10),type,merchant:p?.merchant||p?.merchantName||'',gst:p?.gst||'',receiptId:p?.receiptId||'',walletId:p?.walletId||'',paymentMethod:p?.paymentMethod||''};
+    };
     const [formData,setFormData]=useState(()=>normalize(prefill));
     const [wallets,setWallets]=useState([]);
     useEffect(()=>{api.get('/wallets').then(r=>setWallets(r.data.data)).catch(()=>{});},[]);
     const handleChange = (e) => {
-        setFormData({ ...formData, [e.target.name]: e.target.value });
+        const { name, value } = e.target;
+        setFormData(old => ({
+            ...old, [name]: value,
+            ...(name === 'type' && !validCategory(value, old.category) ? { category: '' } : {})
+        }));
         setError('');
         setSuccess('');
     };
@@ -40,6 +47,10 @@ const AddExpense = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!validCategory(formData.type, formData.category)) {
+            setError('Choose a valid category for the transaction type.');
+            return;
+        }
         setLoading(true);
         setError('');
 
@@ -164,7 +175,8 @@ const AddExpense = () => {
                                 onChange={handleChange}
                                 className="form-select"
                             >
-                                {CATEGORIES.map((cat) => (
+                                <option value="" disabled>Choose a category</option>
+                                {categoriesForType(formData.type).map((cat) => (
                                     <option key={cat} value={cat}>
                                         {cat}
                                     </option>

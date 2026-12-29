@@ -1,7 +1,7 @@
 import axios from "axios";
-const baseURL = import.meta.env.VITE_API_URL
-  ? import.meta.env.VITE_API_URL.replace(/\/api\/?$|\/$/, "") + "/api"
-  : "/api";
+// Never bypass the same-origin proxy, including when an old VITE_API_URL
+// is still configured in Vercel. Cross-site refresh cookies can be blocked.
+const baseURL = "/api";
 const api = axios.create({ baseURL, withCredentials: true, timeout: 30000 });
 const sessionAPI = axios.create({
   baseURL,
@@ -13,10 +13,15 @@ let accessToken = null,
 export const setAccessToken = (value) => {
   accessToken = value;
 };
+export const withSessionLock = (request) =>
+  navigator.locks ? navigator.locks.request("expenseiq-refresh", request) : request();
+export const waitForRefresh = async () => { if (refreshing) await refreshing.catch(() => {}); };
 export const refreshSession = () => {
-  if (!refreshing)
-    refreshing = sessionAPI
-      .post("/auth/refresh")
+  if (!refreshing) {
+    const request = () => sessionAPI.post("/auth/refresh");
+    // Serialize rotations across tabs where Web Locks are supported.
+    const response = withSessionLock(request);
+    refreshing = response
       .then((r) => {
         setAccessToken(r.data.data.accessToken);
         return r.data.data;
@@ -24,6 +29,7 @@ export const refreshSession = () => {
       .finally(() => {
         refreshing = null;
       });
+  }
   return refreshing;
 };
 api.interceptors.request.use((config) => {
@@ -44,9 +50,13 @@ api.interceptors.response.use(
       try {
         await refreshSession();
         return api(request);
-      } catch {
-        setAccessToken(null);
-        window.dispatchEvent(new Event("expenseiq:session-expired"));
+      } catch (refreshError) {
+        // A network outage, 429, or server error does not invalidate a session.
+        if (refreshError.response?.status === 401) {
+          setAccessToken(null);
+          window.dispatchEvent(new Event("expenseiq:session-expired"));
+        }
+        return Promise.reject(refreshError);
       }
     }
     return Promise.reject(err);

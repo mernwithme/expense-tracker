@@ -2,7 +2,7 @@ import { parse } from "csv-parse/sync";
 import crypto from "node:crypto";
 import { toMinor, fromMinor } from "../utils/money.js";
 import { dateValue } from "../utils/dates.js";
-import { categories } from "./transactionService.js";
+import { validCategory, assertCategory } from "../utils/categories.js";
 export const fingerprint = (row) =>
   crypto
     .createHash("sha256")
@@ -16,11 +16,17 @@ export const fingerprint = (row) =>
       ]),
     )
     .digest("hex");
-export function categorize(description) {
+export function categorize(description, type = "Expense") {
   const d = description.toLowerCase();
+  if (type === "Income") {
+    if (/salary|payroll|paycheck/.test(d)) return "Salary";
+    if (/freelance|contract/.test(d)) return "Freelance";
+    if (/interest/.test(d)) return "Interest";
+    if (/gift/.test(d)) return "Gift";
+    return "Others";
+  }
   if (/petrol|fuel|uber|ola|train|bus/.test(d)) return "Travel";
   if (/food|restaurant|swiggy|zomato|cafe|grocery/.test(d)) return "Food";
-  if (/salary|payroll/.test(d)) return "Salary";
   if (/rent/.test(d)) return "Rent";
   if (/electric|internet|recharge/.test(d)) return "Bills";
   return "Others";
@@ -67,9 +73,10 @@ export function csvPreview(buffer, mapping = {}, walletId) {
             : signed < 0
               ? "Expense"
               : "Income";
-      const category = categories.includes(record[keys.category])
-        ? record[keys.category]
-        : categorize(description);
+      const explicitCategory = String(record[keys.category] || "").trim();
+      if (explicitCategory) assertCategory(type, explicitCategory);
+      const category = explicitCategory || categorize(description, type);
+      if (!validCategory(type, category)) throw new Error("Invalid category");
       const data = {
         date,
         description,

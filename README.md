@@ -55,7 +55,11 @@ npm ci
 npm run dev
 ```
 
-Vite proxies /api to localhost:5000; Vercel uses the configured same-origin rewrite. For non-default deployments set `VITE_API_URL` and the exact `FRONTEND_URL` origin allowlist. Prefer same-origin routing for cookies; cross-site cookie restrictions differ by browser.
+Browser API requests always target relative `/api`; Vite proxies to localhost:5000 (override with the process environment variable `DEV_API_TARGET`), and Vercel forwards through `frontend/vercel.json`. For other production hosts, configure an equivalent same-origin reverse proxy. Remove obsolete `VITE_API_URL` settings: they are no longer read, so an old absolute Render URL cannot bypass the proxy. Set backend `NODE_ENV=production` and the exact comma-separated frontend origins in `FRONTEND_URL` (include preview origins only if intentionally authorized). Refresh cookies are host-only, HttpOnly, SameSite=Lax, Secure in production, scoped to `/api/auth`; authentication responses are not cached. A failed network request or 429/5xx during session restoration offers retry instead of mislabeling it as an expired login. Existing cross-site sessions may require one new login after the change.
+
+Manual reports remain available only in explicitly enabled local development: set `ENABLE_DEV_REPORT_TRIGGER=1` on the development backend and `VITE_ENABLE_DEV_REPORT_TRIGGER=1` in the Vite development environment. The production API refuses manual triggering even with the flag set, and normal report scheduling, downloads and preferences are unchanged.
+
+The QA review branch `feature/expenseiq-qa-regressions` is excluded from Vercel Git deployments in `frontend/vercel.json`. Main is unchanged until review and merge.
 
 ### Docker (development only)
 
@@ -84,10 +88,12 @@ OpenAPI JSON: `GET /openapi.json`. Interactive docs: `/docs`.
 | /api/analytics | Existing analytics and forecast |
 | /api/ai | Chat, insights, transaction-draft approval |
 | /api/ocr | Image scan and private receipt access |
-| /api/reports | Preferences, reports and user-scoped manual trigger |
+| /api/reports | Preferences, reports and dev-only manual trigger |
 | /api/export | CSV, Excel, PDF |
 
 All financial endpoints require an access JWT. IDs and ownership are checked on the server. API inputs use rupees; canonical transaction values are paise. Reporting month boundaries use UTC.
+
+Category rules: Expense accepts expense categories; Income accepts Salary, Freelance, Interest and Gift. Others is valid for both. Existing historical transactions are not migrated or rewritten. Editing an incompatible legacy transaction requires choosing a valid category; a legacy recurring rule with an incompatible category is paused and notified by the worker rather than emitting invalid transactions. CSV rows with an explicitly incompatible category are reported as invalid; unspecified categories are inferred by transaction type.
 
 ## Testing
 
@@ -104,7 +110,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The database suite creates and drops its own randomly named test database; never pass a production connection string. The browser suite uses mocked APIs to verify UI flows independently of provider availability. GitHub Actions runs backend syntax/DB tests, frontend lint/build, Playwright and dependency audits.
+The database suite creates and drops its own randomly named test database; never pass a production connection string. The browser suite tests a production-mode build using mocked APIs, plus a loopback HTTP cookie fixture through the Vite proxy for login/reload/logout. The fixture is not a replacement for the isolated MongoDB integration suite or post-deployment smoke testing. Supertest QA coverage also checks production cookie flags, rotation, CORS, reversed filters, category validation, legacy recurring rules and report access. GitHub Actions runs backend syntax/DB tests, frontend lint/build, Playwright and dependency audits.
 
 ## Upgrade checklist — before merging or deploying
 

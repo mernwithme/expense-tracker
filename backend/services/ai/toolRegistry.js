@@ -9,6 +9,7 @@ import {
 } from "../../utils/aggregations.js";
 import { monthBounds } from "../../utils/dates.js";
 import { listWallets } from "../walletService.js";
+import { expenseCategories, incomeCategories, categories } from "../../utils/categories.js";
 import Budget from "../../models/Budget.js";
 import RecurringRule from "../../models/RecurringRule.js";
 import SavingsGoal from "../../models/SavingsGoal.js";
@@ -45,7 +46,7 @@ export const declarations = [
       properties: {
         amount: number,
         type: { type: "STRING", enum: ["Income", "Expense"] },
-        category: string,
+        category: { type: "STRING", enum: categories, description: `Expense: ${expenseCategories.join(", ")}; Income: ${incomeCategories.join(", ")}` },
         description: string,
         date: { type: "STRING", description: "YYYY-MM-DD" },
         paymentMethod: {
