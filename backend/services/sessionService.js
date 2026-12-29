@@ -7,7 +7,8 @@ const cookieName = "expenseiq_refresh";
 const cookieOptions = () => ({
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
-  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+  // Cookies are delivered through the same-origin /api proxy.
+  sameSite: "lax",
   path: "/api/auth",
 });
 export const getRefreshCookie = (req) => {

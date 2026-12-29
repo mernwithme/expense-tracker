@@ -6,6 +6,7 @@ import { validate, registerValidation, loginValidation, sendOtpValidation, verif
 
 import { rateLimit, requireTrustedOrigin } from '../middleware/security.js';
 const router = express.Router();
+router.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 router.use(requireTrustedOrigin);
 const authLimit=rateLimit({limit:30,windowMs:600000});
 const otpLimit=rateLimit({limit:12,windowMs:600000,key:req=>req.ip+':'+String(req.body?.email||'')});
@@ -18,7 +19,9 @@ router.post('/resend-otp', authLimit, otpLimit, validate(resendOtpValidation), r
 // Auth routes
 router.post('/register', authLimit, validate(registerValidation), register);
 router.post('/login', authLimit, validate(loginValidation), login);
-router.post('/refresh', authLimit, refreshToken);
+// Separate from password/OTP attempts: ordinary refreshes must not consume login quota.
+const refreshLimit = rateLimit({ limit: 120, windowMs: 60000 });
+router.post('/refresh', refreshLimit, refreshToken);
 router.post('/logout', logout);
 router.get('/profile', authenticateToken, getProfile);
 

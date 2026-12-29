@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import expenseService from '../services/expenseService';
 import {Link} from 'react-router-dom';
 
-const CATEGORIES = ['All', 'Food', 'Travel', 'Rent', 'Shopping', 'Entertainment', 'Healthcare', 'Bills', 'Education', 'Others','Salary','Freelance','Interest','Gift'];
+import { categoriesForType } from "../utils/categories";
+import { reversedDateRange, dateRangeMessage } from "../utils/dateRange";
 
 const TransactionHistoryCard = () => {
     const [expenses, setExpenses] = useState([]);
@@ -12,23 +13,38 @@ const TransactionHistoryCard = () => {
     const [deletingId, setDeletingId] = useState(null);
     const [skip,setSkip]=useState(0),[pagination,setPagination]=useState({total:0}),[error,setError]=useState(''),[type,setType]=useState(''),[startDate,setStartDate]=useState(''),[endDate,setEndDate]=useState(''),[sort,setSort]=useState('newest');
 
+    const requestId = useRef(0);
+    const invalidRange = reversedDateRange(startDate, endDate);
     const fetchExpenses = useCallback(async () => {
+        const id = ++requestId.current;
+        if (invalidRange) {
+            setLoading(false);
+            return;
+        }
         try {
             setLoading(true);
+            setError('');
             const params = {limit:20,skip,search:searchQuery,type,startDate,endDate,sort};
             if (selectedCategory !== 'All') params.category = selectedCategory;
             const res = await expenseService.getExpenses(params);
+            if (id !== requestId.current) return;
             setExpenses(res.data?.expenses || []);
-            setPagination(res.data.pagination);setError('');
+            setPagination(res.data?.pagination || { total: 0 });
         } catch (err) {
+            if (id !== requestId.current) return;
             setError(err.response?.data?.message||'Unable to fetch transactions');
         } finally {
-            setLoading(false);
+            if (id === requestId.current) setLoading(false);
         }
-    }, [selectedCategory,skip,searchQuery,type,startDate,endDate,sort]);
+    }, [selectedCategory,skip,searchQuery,type,startDate,endDate,sort,invalidRange]);
 
     useEffect(() => {
         fetchExpenses();
+        return () => {
+            // Invalidate any result from the old filters.
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+            ++requestId.current;
+        };
     }, [fetchExpenses]);
 
     const handleDelete = async (id) => {
@@ -81,12 +97,13 @@ const TransactionHistoryCard = () => {
 
                     {/* Category Filter */}
                     <select
+                        aria-label="Category filter"
                         className="form-select form-select-sm"
                         style={{ maxWidth: '160px' }}
                         value={selectedCategory}
                         onChange={(e) => {setSelectedCategory(e.target.value);setSkip(0);}}
                     >
-                        {CATEGORIES.map(cat => (
+                        {["All", ...categoriesForType(type)].map(cat => (
                             <option key={cat} value={cat}>{cat}</option>
                         ))}
                     </select>
@@ -94,13 +111,13 @@ const TransactionHistoryCard = () => {
             </div>
 
             <div className="d-flex flex-wrap gap-2 p-3 border-bottom">
-                <select aria-label="Transaction type" className="form-select w-auto" value={type} onChange={e=>{setType(e.target.value);setSkip(0);}}><option value="">All types</option><option>Expense</option><option>Income</option></select>
-                <input aria-label="Start date" type="date" className="form-control w-auto" value={startDate} onChange={e=>{setStartDate(e.target.value);setSkip(0);}}/>
-                <input aria-label="End date" type="date" className="form-control w-auto" value={endDate} onChange={e=>{setEndDate(e.target.value);setSkip(0);}}/>
+                <select aria-label="Transaction type" className="form-select w-auto" value={type} onChange={e=>{const next=e.target.value; setType(next); if (selectedCategory!=="All" && !categoriesForType(next).includes(selectedCategory)) setSelectedCategory("All"); setSkip(0);}}><option value="">All types</option><option>Expense</option><option>Income</option></select>
+                <input aria-label="Start date" aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-range-error" : undefined} max={endDate || undefined} type="date" className="form-control w-auto" value={startDate} onChange={e=>{setStartDate(e.target.value);setSkip(0);}}/>
+                <input aria-label="End date" aria-invalid={invalidRange} aria-describedby={invalidRange ? "history-range-error" : undefined} min={startDate || undefined} type="date" className="form-control w-auto" value={endDate} onChange={e=>{setEndDate(e.target.value);setSkip(0);}}/>
                 <select aria-label="Sort transactions" className="form-select w-auto" value={sort} onChange={e=>{setSort(e.target.value);setSkip(0);}}><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="amount">Highest amount</option></select>
             </div>
-            {error&&<div className="alert alert-danger m-3">{error}</div>}
-            {loading ? (
+            {invalidRange ? <div id="history-range-error" role="alert" className="alert alert-danger m-3">{dateRangeMessage}</div> : error && <div role="alert" className="alert alert-danger m-3">{error}</div>}
+            {invalidRange || error ? null : loading ? (
                 <div className="py-5 text-center">
                     <div className="spinner-border spinner-border-sm text-primary mb-2" role="status"></div>
                     <p className="small text-muted mb-0">Loading transaction history...</p>
@@ -180,11 +197,11 @@ const TransactionHistoryCard = () => {
                     <p className="small text-muted mb-0">Try clearing filters or add a new expense!</p>
                 </div>
             )}
-            <div className="d-flex justify-content-between align-items-center p-3">
+            {!invalidRange && !error && <div className="d-flex justify-content-between align-items-center p-3">
               <button className="btn btn-outline-secondary btn-sm" disabled={skip===0||loading} onClick={()=>setSkip(s=>Math.max(0,s-20))}>Previous</button>
               <span className="small">{pagination.total?skip+1:0}–{Math.min(skip+20,pagination.total)} of {pagination.total}</span>
               <button className="btn btn-outline-secondary btn-sm" disabled={!pagination.hasMore||loading} onClick={()=>setSkip(s=>s+20)}>Next</button>
-            </div>
+            </div>}
         </div>
     );
 };

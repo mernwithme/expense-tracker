@@ -1,3 +1,4 @@
+import AccessibleModal from "./Common/AccessibleModal";
 import { useState,useEffect } from 'react';
 import ocrService from '../services/ocrService';
 
@@ -52,7 +53,7 @@ const ReceiptScanModal = ({ isOpen, onClose, onApplyData }) => {
     if (!isOpen) return null;
 
     return (
-        <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+        <AccessibleModal titleId="receipt-modal-title" onClose={onClose}>
             <div className="modal-dialog modal-dialog-centered modal-lg">
                 <div className="modal-content border-0 shadow-lg rounded-3">
                     <div className="modal-header bg-purple-600 text-white py-3 px-4 rounded-top-3" style={{ backgroundColor: '#7c3aed' }}>
@@ -61,9 +62,9 @@ const ReceiptScanModal = ({ isOpen, onClose, onApplyData }) => {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
                             </svg>
-                            <h5 className="modal-title fw-bold mb-0">OCR Receipt Scanner (Tesseract)</h5>
+                            <h5 id="receipt-modal-title" className="modal-title fw-bold mb-0">OCR Receipt Scanner (Tesseract)</h5>
                         </div>
-                        <button type="button" className="btn-close btn-close-white" onClick={onClose}></button>
+                        <button type="button" aria-label="Close dialog" className="btn-close btn-close-white" onClick={onClose}></button>
                     </div>
 
                     <div className="modal-body p-4">
@@ -92,14 +93,12 @@ const ReceiptScanModal = ({ isOpen, onClose, onApplyData }) => {
 
                                     <input
                                         type="file"
-                                        accept="image/*"
+                                        accept="image/png,image/jpeg" aria-label="Select Receipt"
                                         id="receiptInput"
-                                        className="d-none"
+                                        className="form-control mt-2"
                                         onChange={handleFileChange}
                                     />
-                                    <label htmlFor="receiptInput" className="btn btn-outline-primary mt-2">
-                                        {file ? 'Change Image' : 'Select Receipt'}
-                                    </label>
+
                                 </div>
                             </div>
 
@@ -175,7 +174,7 @@ const ReceiptScanModal = ({ isOpen, onClose, onApplyData }) => {
                     </div>
                 </div>
             </div>
-        </div>
+        </AccessibleModal>
     );
 };
 

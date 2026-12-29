@@ -1,3 +1,4 @@
+import AccessibleModal from "./Common/AccessibleModal";
 import { useState, useEffect } from 'react';
 import voiceService from '../services/voiceService';
 
@@ -83,17 +84,22 @@ const VoiceEntryModal = ({ isOpen, onClose, onApplyData }) => {
         }
     };
 
+    const closeVoice = () => {
+        if (listening && recognition) recognition.abort();
+        setListening(false);
+        onClose();
+    };
     const handleApply = () => {
         if (parsedData && onApplyData) {
             onApplyData(parsedData);
-            onClose();
+            closeVoice();
         }
     };
 
     if (!isOpen) return null;
 
     return (
-        <div className="modal show d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+        <AccessibleModal titleId="voice-modal-title" onClose={closeVoice}>
             <div className="modal-dialog modal-dialog-centered">
                 <div className="modal-content border-0 shadow-lg rounded-3">
                     <div className="modal-header bg-success text-white py-3 px-4 rounded-top-3">
@@ -101,9 +107,9 @@ const VoiceEntryModal = ({ isOpen, onClose, onApplyData }) => {
                             <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
                             </svg>
-                            <h5 className="modal-title fw-bold mb-0">Voice Expense Entry</h5>
+                            <h5 id="voice-modal-title" className="modal-title fw-bold mb-0">Voice Expense Entry</h5>
                         </div>
-                        <button type="button" className="btn-close btn-close-white" onClick={onClose}></button>
+                        <button type="button" aria-label="Close dialog" className="btn-close btn-close-white" onClick={closeVoice}></button>
                     </div>
 
                     <div className="modal-body p-4 text-center">
@@ -112,7 +118,7 @@ const VoiceEntryModal = ({ isOpen, onClose, onApplyData }) => {
                         {/* Mic Button */}
                         <div className="my-4">
                             <button
-                                onClick={toggleListening}
+                                type="button" aria-label={listening ? "Stop microphone" : "Start microphone"} aria-pressed={listening} onClick={toggleListening}
                                 className={`btn rounded-circle p-4 shadow ${listening ? 'btn-danger animate-pulse' : 'btn-success'}`}
                                 style={{ width: '80px', height: '80px' }}
                             >
@@ -127,10 +133,10 @@ const VoiceEntryModal = ({ isOpen, onClose, onApplyData }) => {
 
                         {/* Text box for spoken phrase / manual edit */}
                         <div className="mb-3">
-                            <label className="form-label small fw-semibold text-gray-600 text-start w-100">
+                            <label htmlFor="voice-phrase" className="form-label small fw-semibold text-gray-600 text-start w-100">
                                 Spoken Phrase:
                             </label>
-                            <textarea
+                            <textarea id="voice-phrase"
                                 className="form-control"
                                 rows="2"
                                 value={transcript}
@@ -160,7 +166,7 @@ const VoiceEntryModal = ({ isOpen, onClose, onApplyData }) => {
                     </div>
 
                     <div className="modal-footer p-3 bg-white rounded-bottom-3">
-                        <button type="button" className="btn btn-outline-secondary px-4" onClick={onClose}>
+                        <button type="button" className="btn btn-outline-secondary px-4" onClick={closeVoice}>
                             Cancel
                         </button>
                         {!parsedData ? (
@@ -184,7 +190,7 @@ const VoiceEntryModal = ({ isOpen, onClose, onApplyData }) => {
                     </div>
                 </div>
             </div>
-        </div>
+        </AccessibleModal>
     );
 };
 

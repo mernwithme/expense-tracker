@@ -3,52 +3,14 @@ import Expense from '../models/Expense.js';
 import User from '../models/User.js';
 import { authenticateToken } from '../middleware/authMiddleware.js';
 import { generateCSV, generateExcel, generatePDF } from '../services/exportService.js';
-import mongoose from 'mongoose';
+import { transactionQuery } from '../services/transactionService.js';
 
 const router = express.Router();
 router.use(authenticateToken);
 
-// Middleware to check email verification for report email functionality
-const requireVerifiedEmail = async (req, res, next) => {
-    try {
-        const user = await User.findById(req.user.userId);
-        if (!user || !user.emailVerified) {
-            return res.status(403).json({
-                success: false,
-                message: 'Email not verified. Please verify your email to receive reports.'
-            });
-        }
-        req.userModel = user;
-        next();
-    } catch (error) {
-        console.error('Email verification check error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Error checking email verification status.'
-        });
-    }
-};
-
-const buildExpenseQuery = (userIdStr, category, startDate, endDate) => {
-    const userId = mongoose.Types.ObjectId.createFromHexString(userIdStr);
-    const query = { userId };
-
-    if (category && category !== 'All') {
-        query.category = category;
-    }
-
-    if (startDate || endDate) {
-        query.date = {};
-        if (startDate) {
-            query.date.$gte = new Date(startDate.includes('T') ? startDate : `${startDate}T00:00:00.000Z`);
-        }
-        if (endDate) {
-            query.date.$lte = new Date(endDate.includes('T') ? endDate : `${endDate}T23:59:59.999Z`);
-        }
-    }
-
-    return query;
-};
+// Reuse the same owner-scoped, validated date-range query as transaction history.
+const buildExpenseQuery = (userId, category, startDate, endDate) =>
+    transactionQuery(userId, { category, startDate, endDate });
 
 router.get('/csv', async (req, res) => {
     try {
@@ -76,6 +38,7 @@ router.get('/csv', async (req, res) => {
         res.send(csv);
 
     } catch (error) {
+        if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
         console.error('CSV export error:', error);
         res.status(500).json({
             success: false,
@@ -110,6 +73,7 @@ router.get('/excel', async (req, res) => {
         res.send(excelBuffer);
 
     } catch (error) {
+        if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
         console.error('Excel export error:', error);
         res.status(500).json({
             success: false,
@@ -150,6 +114,7 @@ router.get('/pdf', async (req, res) => {
         res.send(pdfBuffer);
 
     } catch (error) {
+        if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
         console.error('PDF export error:', error);
         res.status(500).json({
             success: false,

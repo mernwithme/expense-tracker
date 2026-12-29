@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { categoriesForType, validCategory } from "../utils/categories";
 const money = (n) =>
   Number(n || 0).toLocaleString("en-IN", {
     style: "currency",
@@ -17,21 +18,6 @@ const keys = [
   "Groups",
   "Forecast",
   "Notifications",
-];
-const categories = [
-  "Food",
-  "Travel",
-  "Rent",
-  "Shopping",
-  "Entertainment",
-  "Healthcare",
-  "Bills",
-  "Education",
-  "Others",
-  "Salary",
-  "Freelance",
-  "Interest",
-  "Gift",
 ];
 const today = () => new Date().toISOString().slice(0, 10);
 const requestId = () => crypto.randomUUID();
@@ -333,6 +319,7 @@ function Imports() {
                   <th>Date</th>
                   <th>Description</th>
                   <th>Type</th>
+                  <th>Category</th>
                   <th>Amount</th>
                   <th>Status</th>
                 </tr>
@@ -358,6 +345,7 @@ function Imports() {
                     <td>{r.date}</td>
                     <td>{r.description}</td>
                     <td>{r.type}</td>
+                    <td>{r.category || "—"}</td>
                     <td>{r.amount != null ? money(r.amount) : "—"}</td>
                     <td>{r.error || (r.duplicate ? "Duplicate" : "Ready")}</td>
                   </tr>
@@ -417,6 +405,7 @@ function Recurring() {
   const q = useData("/planner/recurring"),
     wallets = useData("/wallets").data || [],
     action = useAction();
+  const [type, setType] = useState("Expense"), [category, setCategory] = useState("Food");
   return (
     <>
       <Feedback action={action} />
@@ -446,10 +435,16 @@ function Recurring() {
                 name="type"
                 label="Type"
                 options={["Expense", "Income"]}
+                value={type}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setType(next);
+                  if (!validCategory(next, category)) setCategory("");
+                }}
               />
             </div>
             <div className="col-md-6">
-              <Select name="category" label="Category" options={categories} />
+              <Select name="category" label="Category" value={category} onChange={e => setCategory(e.target.value)} options={[{ value: "", label: "Choose a category" }, ...categoriesForType(type)]} />
             </div>
             <div className="col-md-6">
               <Select
@@ -493,9 +488,10 @@ function Recurring() {
               <div className="small text-muted">
                 {money(r.template.amount)} · {r.frequency} · {day(r.nextRun)}
               </div>
+              {!validCategory(r.template.type || "Expense", r.template.category) && <p role="status" className="small text-warning-emphasis mb-0">Category needs correction. Pause this rule and create a replacement.</p>}
             </div>
             <button
-              disabled={action.busy}
+              disabled={action.busy || (!r.active && !validCategory(r.template.type || "Expense", r.template.category))}
               className="btn btn-outline-secondary btn-sm"
               onClick={() =>
                 action.run(() =>

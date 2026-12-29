@@ -5,6 +5,7 @@ import SavingsGoal from "../models/SavingsGoal.js";
 import Notification from "../models/Notification.js";
 import { transactionValues, objectId } from "../services/transactionService.js";
 import { toMinor, fromMinor } from "../utils/money.js";
+import { assertCategory } from "../utils/categories.js";
 import { dateValue } from "../utils/dates.js";
 import { notify } from "../services/notificationService.js";
 const router = express.Router(),
@@ -58,8 +59,14 @@ router.patch(
       return res
         .status(400)
         .json({ success: false, message: "Active must be a boolean" });
+    const query = { _id: objectId(req.params.id), userId: req.user.userId };
+    if (req.body.active) {
+      const existing = await RecurringRule.findOne(query);
+      if (!existing) return res.status(404).json({ success: false, message: "Recurring rule not found" });
+      assertCategory(existing.template.type || "Expense", existing.template.category);
+    }
     const rule = await RecurringRule.findOneAndUpdate(
-      { _id: objectId(req.params.id), userId: req.user.userId },
+      query,
       { $set: { active: req.body.active } },
       { new: true },
     );

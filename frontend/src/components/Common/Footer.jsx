@@ -35,7 +35,7 @@ const Footer = () => {
                             <span>© 2026</span>
                         </div>
                         <p className="text-muted mb-0" style={{ fontSize: '0.75rem' }}>
-                            All data is stored locally and securely.
+                            Your account and transaction data are stored in ExpenseIQ’s server-side database.
                         </p>
                     </div>
                 </div>

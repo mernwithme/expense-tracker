@@ -5,12 +5,15 @@ export const allowedOrigins = () =>
           "http://localhost:5173",
           "http://localhost:5174",
           "http://localhost:5175",
+          "http://127.0.0.1:5173",
+          "http://127.0.0.1:5174",
+          "http://127.0.0.1:5175",
         ]
       : []),
     "https://expense-tracker-red-seven-55.vercel.app",
     ...(process.env.FRONTEND_URL || "")
       .split(",")
-      .map((s) => s.trim())
+      .map((s) => s.trim().replace(/\/$/, ""))
       .filter(Boolean),
   ]);
 export function requireTrustedOrigin(req, res, next) {
