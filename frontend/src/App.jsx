@@ -1,3 +1,4 @@
+import {lazy,Suspense} from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/Common/ProtectedRoute';
@@ -10,6 +11,7 @@ import Budgets from './pages/Budgets';
 import AIInsights from './pages/AIInsights';
 import ExpenseHistory from './pages/ExpenseHistory';
 import Settings from './pages/Settings';
+const FinanceHub=lazy(()=>import('./pages/FinanceHub'));
 
 function App() {
   return (
@@ -74,6 +76,7 @@ function App() {
             }
           />
 
+          <Route path="/finance" element={<ProtectedRoute><Suspense fallback={<p className="p-4" role="status">Loading finance workspace…</p>}><FinanceHub /></Suspense></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Router>

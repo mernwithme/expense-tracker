@@ -1,0 +1,55 @@
+# Development only: loopback bindings, disposable databases.
+services:
+  mongo:
+    image: mongo:8
+    command: ["mongod","--replSet","rs0","--bind_ip_all"]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD","mongosh","--quiet","--eval","db.adminCommand({ping:1}).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  mongo-init:
+    image: mongo:8
+    depends_on:
+      mongo:
+        condition: service_healthy
+    entrypoint: ["mongosh","--host","mongo:27017","--quiet","--eval","try { rs.status() } catch { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}) }; while (!db.hello().isWritablePrimary) { sleep(1000); }"]
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server","--appendonly","yes"]
+    volumes: [redis-data:/data]
+  backend:
+    build: backend
+    env_file: backend/.env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/expenseiq?replicaSet=rs0
+      REDIS_URL: redis://redis:6379
+      FRONTEND_URL: http://localhost:5173
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+    ports: ["127.0.0.1:5000:5000"]
+  worker:
+    build: backend
+    command: ["node","worker.js"]
+    env_file: backend/.env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/expenseiq?replicaSet=rs0
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+  frontend:
+    build: frontend
+    environment:
+      DEV_API_TARGET: http://backend:5000
+    ports: ["127.0.0.1:5173:5173"]
+    depends_on: [backend]
+volumes:
+  mongo-data:
+  redis-data:

@@ -21,7 +21,7 @@ import geminiService from '../services/geminiService.js';
 export const generateInsights = async (req, res) => {
     try {
         const userId = mongoose.Types.ObjectId.createFromHexString(req.user.userId);
-        const { forceRefresh = false } = req.query;
+        const forceRefresh = req.query.forceRefresh === "true";
 
         if (!forceRefresh) {
             const cachedInsight = await AIInsight.findRecentInsight(userId, 'spending_analysis', 24);
@@ -40,9 +40,9 @@ export const generateInsights = async (req, res) => {
         }
 
         const now = new Date();
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-        const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        const endOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()+1, 1)-1);
+        const currentMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
 
         const [
             categoryTotals,
@@ -59,15 +59,17 @@ export const generateInsights = async (req, res) => {
                 {
                     $match: {
                         userId,
+                        type: {$ne:"Income"},
                         date: { $gte: startOfMonth, $lte: endOfMonth }
                     }
                 },
                 {
                     $group: {
                         _id: '$category',
-                        actual: { $sum: '$amount' }
+                        actual: { $sum: { $ifNull: ['$amountMinor', { $round: [{ $multiply: ['$amount',100] },0] }] } }
                     }
-                }
+                },
+                {$set:{actual:{$divide:['$actual',100]}}}
             ])
         ]);
 
@@ -164,8 +166,7 @@ export const generateInsights = async (req, res) => {
         console.error('Generate insights error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error generating AI insights',
-            error: error.message
+            message: 'Error generating AI insights'
         });
     }
 };
@@ -190,9 +191,9 @@ export const getSavingTips = async (req, res) => {
         }
 
         const now = new Date();
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-        const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        const endOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()+1, 1)-1);
+        const currentMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
 
         const [categoryTotals, budgets, actualSpending] = await Promise.all([
             getCategoryWiseTotals(userId, startOfMonth, endOfMonth),
@@ -201,15 +202,17 @@ export const getSavingTips = async (req, res) => {
                 {
                     $match: {
                         userId,
+                        type: {$ne:"Income"},
                         date: { $gte: startOfMonth, $lte: endOfMonth }
                     }
                 },
                 {
                     $group: {
                         _id: '$category',
-                        actual: { $sum: '$amount' }
+                        actual: { $sum: { $ifNull: ['$amountMinor', { $round: [{ $multiply: ['$amount',100] },0] }] } }
                     }
-                }
+                },
+                {$set:{actual:{$divide:['$actual',100]}}}
             ])
         ]);
 
@@ -248,8 +251,7 @@ export const getSavingTips = async (req, res) => {
         console.error('Get saving tips error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error generating saving tips',
-            error: error.message
+            message: 'Error generating saving tips'
         });
     }
 };
@@ -262,9 +264,9 @@ export const predictRisk = async (req, res) => {
         const userId = mongoose.Types.ObjectId.createFromHexString(req.user.userId);
 
         const now = new Date();
-        const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+        const currentMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+        const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        const endOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()+1, 1)-1);
 
         const [monthlyTrend, currentSpending, budgets] = await Promise.all([
             getMonthlyTrend(userId, 6),
@@ -272,15 +274,17 @@ export const predictRisk = async (req, res) => {
                 {
                     $match: {
                         userId,
+                        type: {$ne:"Income"},
                         date: { $gte: startOfMonth, $lte: endOfMonth }
                     }
                 },
                 {
                     $group: {
                         _id: '$category',
-                        total: { $sum: '$amount' }
+                        total: { $sum: { $ifNull: ['$amountMinor', { $round: [{ $multiply: ['$amount',100] },0] }] } }
                     }
-                }
+                },
+                {$set:{total:{$divide:['$total',100]}}}
             ]),
             Budget.find({ userId, month: currentMonth })
         ]);
@@ -296,8 +300,7 @@ export const predictRisk = async (req, res) => {
         console.error('Predict risk error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error predicting risk',
-            error: error.message
+            message: 'Error predicting risk'
         });
     }
 };
@@ -318,17 +321,18 @@ export const handleAIChat = async (req, res) => {
         }
 
         const now = new Date();
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-        const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        const endOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()+1, 1)-1);
+        const currentMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
 
         const [categoryTotals, monthlyTrend, budgets, actualSpending] = await Promise.all([
             getCategoryWiseTotals(userId, startOfMonth, endOfMonth),
             getMonthlyTrend(userId, 6),
             Budget.find({ userId, month: currentMonth }),
             Expense.aggregate([
-                { $match: { userId: new mongoose.Types.ObjectId(userId), date: { $gte: startOfMonth, $lte: endOfMonth } } },
-                { $group: { _id: null, totalSpent: { $sum: '$amount' } } }
+                { $match: { userId: new mongoose.Types.ObjectId(userId), type: {$ne:"Income"}, date: { $gte: startOfMonth, $lte: endOfMonth } } },
+                { $group: { _id: null, totalSpent: { $sum: { $ifNull: ['$amountMinor', { $round: [{ $multiply: ['$amount',100] },0] }] } } } },
+                {$set:{totalSpent:{$divide:['$totalSpent',100]}}}
             ])
         ]);
 
@@ -354,8 +358,7 @@ export const handleAIChat = async (req, res) => {
         console.error('AI Chat Error:', error);
         res.status(500).json({
             success: false,
-            message: 'AI Assistant failed to process query',
-            error: error.message
+            message: 'AI Assistant failed to process query'
         });
     }
 };
@@ -378,8 +381,7 @@ export const getAIChatHistory = async (req, res) => {
         console.error('Get AI History Error:', error);
         res.status(500).json({
             success: false,
-            message: 'Failed to retrieve AI history',
-            error: error.message
+            message: 'Failed to retrieve AI history'
         });
     }
 };
@@ -404,8 +406,7 @@ export const getCachedInsights = async (req, res) => {
         console.error('Get cached insights error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error fetching cached insights',
-            error: error.message
+            message: 'Error fetching cached insights'
         });
     }
 };

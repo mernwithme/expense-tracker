@@ -6,14 +6,15 @@ import { generateFinancialInsights } from './aiInsightService.js';
 import { generateMonthlyReportPDF } from './pdfReportService.js';
 import { sendMonthlyStatementEmail } from './emailService.js';
 
-export const processMonthlyReports = async (monthToProcess, yearToProcess) => {
+export const processMonthlyReports = async (monthToProcess, yearToProcess, onlyUserId) => {
     console.log(`[Scheduler] Starting monthly report generation for ${monthToProcess}/${yearToProcess}`);
     
     try {
         // Find eligible users: Email verified AND opted into monthly reports
         const users = await User.find({
             emailVerified: true,
-            'emailPreferences.monthlyReport': true
+            'emailPreferences.monthlyReport': true,
+            ...(onlyUserId ? { _id: onlyUserId } : {})
         });
 
         console.log(`[Scheduler] Found ${users.length} eligible users for reports.`);
@@ -46,19 +47,16 @@ export const processMonthlyReports = async (monthToProcess, yearToProcess) => {
                         return;
                     }
 
-                    // Create pending history record (upsert)
-                    let historyRecord = await ReportHistory.findOne({
-                        userId: user._id, month: monthToProcess, year: yearToProcess
-                    });
-                    
-                    if (!historyRecord) {
-                        historyRecord = await ReportHistory.create({
-                            userId: user._id,
-                            month: monthToProcess,
-                            year: yearToProcess,
-                            status: 'pending'
-                        });
-                    }
+                    // Atomically claim an unsent report. Unique index prevents competing inserts.
+                    let historyRecord;
+                    try {
+                        historyRecord=await ReportHistory.findOneAndUpdate(
+                            {userId:user._id,month:monthToProcess,year:yearToProcess,status:{$ne:'sent'},$or:[{status:{$ne:'processing'}},{leaseUntil:{$lte:new Date()}}]},
+                            {$set:{status:'processing',leaseUntil:new Date(Date.now()+15*60*1000)}},
+                            {upsert:true,new:true,setDefaultsOnInsert:true}
+                        );
+                    } catch (error) { if (error.code===11000) return; throw error; }
+                    if(!historyRecord)return;
 
                     // 3. Generate AI Insights
                     const aiInsights = await generateFinancialInsights(reportData, user.name);
@@ -71,6 +69,7 @@ export const processMonthlyReports = async (monthToProcess, yearToProcess) => {
 
                     // 6. Update History
                     historyRecord.status = 'sent';
+                    historyRecord.leaseUntil=undefined;
                     historyRecord.emailedAt = new Date();
                     await historyRecord.save();
 
@@ -81,13 +80,14 @@ export const processMonthlyReports = async (monthToProcess, yearToProcess) => {
                     
                     // Log failure
                     await ReportHistory.findOneAndUpdate(
-                        { userId: user._id, month: monthToProcess, year: yearToProcess },
+                        { userId: user._id, month: monthToProcess, year: yearToProcess, status:{$ne:'sent'} },
                         { 
                             $set: { status: 'failed' },
                             $inc: { retryCount: 1 }
                         },
                         { upsert: true }
                     );
+                    if(onlyUserId)throw userErr;
                 }
             }));
         }
@@ -95,6 +95,7 @@ export const processMonthlyReports = async (monthToProcess, yearToProcess) => {
         console.log(`[Scheduler] Finished processing monthly reports.`);
     } catch (error) {
         console.error('[Scheduler] Critical error in processMonthlyReports:', error);
+        if(onlyUserId)throw error;
     }
 };
 

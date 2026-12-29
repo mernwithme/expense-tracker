@@ -74,7 +74,7 @@ const Settings = () => {
     };
 
     const handleManualTrigger = async () => {
-        if (!window.confirm("Trigger manual generation of this month's report? This is primarily for testing.")) return;
+        if (!window.confirm("Trigger manual generation of last completed month's report? This is primarily for testing.")) return;
         
         try {
             const res = await reportService.triggerManualReport();

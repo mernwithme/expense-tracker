@@ -48,9 +48,8 @@ const budgetSchema = new mongoose.Schema({
 budgetSchema.index({ userId: 1, category: 1, month: 1 }, { unique: true });
 
 // Update the updatedAt timestamp before saving
-budgetSchema.pre('save', function (next) {
+budgetSchema.pre('save', function () {
     this.updatedAt = Date.now();
-    next();
 });
 
 const Budget = mongoose.model('Budget', budgetSchema);

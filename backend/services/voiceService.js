@@ -22,12 +22,12 @@ export const parseVoiceText = (text) => {
 
     // 2. Type Detection
     let type = 'Expense';
-    if (/\bsalary|income|earned|received|credit|paycheck\b/i.test(lower)) {
+    if (/\b(salary|income|earned|received|credit|paycheck)\b/i.test(lower)) {
         type = 'Income';
     }
 
     // 3. Category Detection
-    let category = 'Others';
+    let category = type==='Income'&&/salary|paycheck/i.test(lower)?'Salary':'Others';
     if (/pizza|burger|food|dinner|lunch|breakfast|restaurant|swiggy|zomato|coffee|tea|snacks|grocery|eat|meal/i.test(lower)) {
         category = 'Food';
     } else if (/rent|flat|house|apartment/i.test(lower)) {

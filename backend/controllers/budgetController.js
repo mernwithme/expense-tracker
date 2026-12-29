@@ -1,3 +1,5 @@
+import {toMinor,fromMinor} from '../utils/money.js';
+import {invalidateInsights} from '../services/transactionService.js';
 import Budget from '../models/Budget.js';
 import Expense from '../models/Expense.js';
 import mongoose from 'mongoose';
@@ -7,7 +9,8 @@ import mongoose from 'mongoose';
  */
 export const setBudget = async (req, res) => {
     try {
-        const { category, monthlyLimit, month } = req.body;
+        const {category,month}=req.body;
+        const monthlyLimit=fromMinor(toMinor(req.body.monthlyLimit,{allowZero:true}));
         const userId = req.user.userId;
 
         // Check if budget already exists for this user, category, and month
@@ -17,6 +20,7 @@ export const setBudget = async (req, res) => {
             // Update existing budget
             budget.monthlyLimit = monthlyLimit;
             await budget.save();
+        await invalidateInsights(userId);
 
             return res.status(200).json({
                 success: true,
@@ -34,6 +38,7 @@ export const setBudget = async (req, res) => {
         });
 
         await budget.save();
+        await invalidateInsights(userId);
 
         res.status(201).json({
             success: true,
@@ -45,8 +50,7 @@ export const setBudget = async (req, res) => {
         console.error('Set budget error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error setting budget',
-            error: error.message
+            message: 'Error setting budget'
         });
     }
 };
@@ -75,8 +79,7 @@ export const getBudgets = async (req, res) => {
         console.error('Get budgets error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error fetching budgets',
-            error: error.message
+            message: 'Error fetching budgets'
         });
     }
 };
@@ -90,30 +93,32 @@ export const getCurrentMonthBudgets = async (req, res) => {
 
         // Get current month in YYYY-MM format
         const now = new Date();
-        const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const currentMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
 
         // Get budgets for current month
         const budgets = await Budget.find({ userId, month: currentMonth });
 
         // Get start and end of current month
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+        const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        const endOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()+1, 1)-1);
 
         // Calculate actual spending per category
         const actualSpending = await Expense.aggregate([
             {
                 $match: {
                     userId,
+                    type: {$ne:"Income"},
                     date: { $gte: startOfMonth, $lte: endOfMonth }
                 }
             },
             {
                 $group: {
                     _id: '$category',
-                    actual: { $sum: '$amount' }
+                    actual: { $sum: { $ifNull: ['$amountMinor', { $round: [{ $multiply: ['$amount',100] },0] }] } }
                 }
-            }
-        ]);
+            },
+                {$set:{actual:{$divide:['$actual',100]}}}
+            ]);
 
         // Create a map of category -> actual spending
         const spendingMap = {};
@@ -162,8 +167,7 @@ export const getCurrentMonthBudgets = async (req, res) => {
         console.error('Get current month budgets error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error fetching current month budgets',
-            error: error.message
+            message: 'Error fetching current month budgets'
         });
     }
 };
@@ -175,7 +179,7 @@ export const updateBudget = async (req, res) => {
     try {
         const { id } = req.params;
         const userId = req.user.userId;
-        const { monthlyLimit } = req.body;
+        const monthlyLimit=fromMinor(toMinor(req.body.monthlyLimit,{allowZero:true}));
 
         const budget = await Budget.findOne({ _id: id, userId });
 
@@ -188,6 +192,7 @@ export const updateBudget = async (req, res) => {
 
         budget.monthlyLimit = monthlyLimit;
         await budget.save();
+        await invalidateInsights(userId);
 
         res.status(200).json({
             success: true,
@@ -199,8 +204,7 @@ export const updateBudget = async (req, res) => {
         console.error('Update budget error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error updating budget',
-            error: error.message
+            message: 'Error updating budget'
         });
     }
 };
@@ -222,6 +226,7 @@ export const deleteBudget = async (req, res) => {
             });
         }
 
+        await invalidateInsights(userId);
         res.status(200).json({
             success: true,
             message: 'Budget deleted successfully'
@@ -231,8 +236,7 @@ export const deleteBudget = async (req, res) => {
         console.error('Delete budget error:', error);
         res.status(500).json({
             success: false,
-            message: 'Error deleting budget',
-            error: error.message
+            message: 'Error deleting budget'
         });
     }
 };

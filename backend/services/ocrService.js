@@ -2,7 +2,7 @@ import Tesseract from 'tesseract.js';
 
 export const processReceiptOCR = async (imageBufferOrPath) => {
     try {
-        const { data: { text } } = await Tesseract.recognize(imageBufferOrPath, 'eng', {
+        const { data: { text, confidence } } = await Tesseract.recognize(imageBufferOrPath, 'eng', {
             logger: (m) => {
                 if (m.status === 'recognizing text') {
                     // Option to track progress if needed
@@ -14,7 +14,7 @@ export const processReceiptOCR = async (imageBufferOrPath) => {
         return {
             success: true,
             rawText: text,
-            data: extracted
+            data: {...extracted, confidence: {overall: confidence, amount: extracted.amount>0?'review':'missing', date:'review', merchant:'review'}}
         };
     } catch (error) {
         console.error('Tesseract OCR error:', error);
@@ -75,7 +75,9 @@ export const parseReceiptText = (text) => {
     const dateMatch = text.match(/(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})|(\d{4}[/-]\d{1,2}[/-]\d{1,2})/);
     if (dateMatch) {
         try {
-            const parsedDate = new Date(dateMatch[0]);
+            const parts=dateMatch[0].split(/[/-]/);
+            const normalized=parts[0].length===4?parts.join('-'):`${parts[2].length===2?'20'+parts[2]:parts[2]}-${parts[1].padStart(2,'0')}-${parts[0].padStart(2,'0')}`;
+            const parsedDate = new Date(normalized);
             if (!isNaN(parsedDate.getTime())) {
                 dateStr = parsedDate.toISOString().split('T')[0];
             }

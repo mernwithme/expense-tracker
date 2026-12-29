@@ -39,11 +39,11 @@ export const registerValidation = [
         .trim()
         .notEmpty().withMessage('Email is required')
         .isEmail().withMessage('Please provide a valid email')
-        .normalizeEmail(),
+        .normalizeEmail({gmail_remove_dots:false,gmail_remove_subaddress:false,outlookdotcom_remove_subaddress:false,yahoo_remove_subaddress:false,icloud_remove_subaddress:false}),
 
     body('password')
         .notEmpty().withMessage('Password is required')
-        .isLength({ min: 6 }).withMessage('Password must be at least 6 characters long')
+        .isLength({ min: 8, max: 72 }).withMessage('Password must be 8–72 characters long')
 ];
 
 /**
@@ -54,7 +54,7 @@ export const loginValidation = [
         .trim()
         .notEmpty().withMessage('Email is required')
         .isEmail().withMessage('Please provide a valid email')
-        .normalizeEmail(),
+        .normalizeEmail({gmail_remove_dots:false,gmail_remove_subaddress:false,outlookdotcom_remove_subaddress:false,yahoo_remove_subaddress:false,icloud_remove_subaddress:false}),
 
     body('password')
         .notEmpty().withMessage('Password is required')
@@ -109,7 +109,7 @@ export const sendOtpValidation = [
         .trim()
         .notEmpty().withMessage('Email is required')
         .isEmail().withMessage('Please provide a valid email')
-        .normalizeEmail(),
+        .normalizeEmail({gmail_remove_dots:false,gmail_remove_subaddress:false,outlookdotcom_remove_subaddress:false,yahoo_remove_subaddress:false,icloud_remove_subaddress:false}),
 
     body('name')
         .trim()
@@ -125,7 +125,7 @@ export const verifyOtpValidation = [
         .trim()
         .notEmpty().withMessage('Email is required')
         .isEmail().withMessage('Please provide a valid email')
-        .normalizeEmail(),
+        .normalizeEmail({gmail_remove_dots:false,gmail_remove_subaddress:false,outlookdotcom_remove_subaddress:false,yahoo_remove_subaddress:false,icloud_remove_subaddress:false}),
 
     body('otp')
         .trim()
@@ -142,6 +142,6 @@ export const resendOtpValidation = [
         .trim()
         .notEmpty().withMessage('Email is required')
         .isEmail().withMessage('Please provide a valid email')
-        .normalizeEmail()
+        .normalizeEmail({gmail_remove_dots:false,gmail_remove_subaddress:false,outlookdotcom_remove_subaddress:false,yahoo_remove_subaddress:false,icloud_remove_subaddress:false})
 ];
 

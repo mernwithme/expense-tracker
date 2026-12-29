@@ -18,7 +18,7 @@ export const authenticateToken = async (req, res, next) => {
         }
 
         // Verify token
-        const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET);
+        const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET, { algorithms: ['HS256'] });
 
         // Check if user still exists
         const user = await User.findById(decoded.userId).select('-password -refreshToken');
@@ -39,14 +39,14 @@ export const authenticateToken = async (req, res, next) => {
         next();
     } catch (error) {
         if (error.name === 'JsonWebTokenError') {
-            return res.status(403).json({
+            return res.status(401).json({
                 success: false,
                 message: 'Invalid token.'
             });
         }
 
         if (error.name === 'TokenExpiredError') {
-            return res.status(403).json({
+            return res.status(401).json({
                 success: false,
                 message: 'Token expired. Please refresh your token.',
                 expired: true
@@ -57,63 +57,6 @@ export const authenticateToken = async (req, res, next) => {
         return res.status(500).json({
             success: false,
             message: 'Internal server error in authentication.'
-        });
-    }
-};
-
-/**
- * Middleware to verify refresh token
- */
-export const authenticateRefreshToken = async (req, res, next) => {
-    try {
-        const { refreshToken } = req.body;
-
-        if (!refreshToken) {
-            return res.status(401).json({
-                success: false,
-                message: 'Refresh token is required.'
-            });
-        }
-
-        // Verify refresh token
-        const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
-
-        // Find user and verify stored refresh token matches
-        const user = await User.findById(decoded.userId).select('+refreshToken');
-
-        if (!user || user.refreshToken !== refreshToken) {
-            return res.status(403).json({
-                success: false,
-                message: 'Invalid refresh token.'
-            });
-        }
-
-        req.user = {
-            userId: user._id,
-            email: user.email
-        };
-        req.userModel = user;
-
-        next();
-    } catch (error) {
-        if (error.name === 'JsonWebTokenError') {
-            return res.status(403).json({
-                success: false,
-                message: 'Invalid refresh token.'
-            });
-        }
-
-        if (error.name === 'TokenExpiredError') {
-            return res.status(403).json({
-                success: false,
-                message: 'Refresh token expired. Please login again.'
-            });
-        }
-
-        console.error('Refresh token middleware error:', error);
-        return res.status(500).json({
-            success: false,
-            message: 'Internal server error in token refresh.'
         });
     }
 };

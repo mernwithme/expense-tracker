@@ -1,258 +1,115 @@
-import Expense from '../models/Expense.js';
-import mongoose from 'mongoose';
-
-/**
- * Create a new expense
- */
-export const createExpense = async (req, res) => {
-    try {
-        const { amount, category, description, date } = req.body;
-        const userId = req.user.userId;
-
-        const expense = new Expense({
-            userId,
-            amount,
-            category,
-            description,
-            date: date || new Date()
-        });
-
-        await expense.save();
-
-        res.status(201).json({
-            success: true,
-            message: 'Expense created successfully',
-            data: { expense }
-        });
-
-    } catch (error) {
-        console.error('Create expense error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Error creating expense',
-            error: error.message
-        });
-    }
+import Expense from "../models/Expense.js";
+import {
+  createTransaction,
+  transactionValues,
+  transactionQuery,
+  objectId,
+  invalidateInsights,
+  spendingSummary,
+} from "../services/transactionService.js";
+const fail = (res, status, message) =>
+  res.status(status).json({ success: false, message });
+export const createExpense = async (req, res, next) => {
+  try {
+    const expense = await createTransaction(req.user.userId, req.body);
+    res.status(201).json({ success: true, data: { expense } });
+  } catch (e) {
+    next(e);
+  }
 };
-
-/**
- * Get all expenses for the authenticated user
- */
-export const getExpenses = async (req, res) => {
-    try {
-        const userId = req.user.userId;
-        const { category, startDate, endDate, limit = 100, skip = 0 } = req.query;
-
-        // Build query
-        const query = { userId: mongoose.Types.ObjectId.createFromHexString(userId) };
-
-        if (category) {
-            query.category = category;
-        }
-
-        if (startDate || endDate) {
-            query.date = {};
-            if (startDate) query.date.$gte = new Date(startDate);
-            if (endDate) query.date.$lte = new Date(endDate);
-        }
-
-        // Execute query with pagination
-        const expenses = await Expense.find(query)
-            .sort({ date: -1 })
-            .limit(parseInt(limit))
-            .skip(parseInt(skip));
-
-        // Get total count for pagination
-        const total = await Expense.countDocuments(query);
-
-        res.status(200).json({
-            success: true,
-            data: {
-                expenses,
-                pagination: {
-                    total,
-                    limit: parseInt(limit),
-                    skip: parseInt(skip),
-                    hasMore: total > parseInt(skip) + expenses.length
-                }
-            }
-        });
-
-    } catch (error) {
-        console.error('Get expenses error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Error fetching expenses',
-            error: error.message
-        });
-    }
+export const getExpenses = async (req, res, next) => {
+  try {
+    const query = transactionQuery(req.user.userId, req.query);
+    const limit = Number(req.query.limit ?? 100),
+      skip = Number(req.query.skip ?? 0);
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isInteger(skip) ||
+      skip < 0 ||
+      skip > 100000
+    )
+      return fail(res, 400, "Invalid pagination");
+    const sort =
+      req.query.sort === "amount"
+        ? { amount: -1, _id: -1 }
+        : req.query.sort === "oldest"
+          ? { date: 1, _id: 1 }
+          : { date: -1, _id: -1 };
+    const [expenses, total] = await Promise.all([
+      Expense.find(query).sort(sort).skip(skip).limit(limit).lean(),
+      Expense.countDocuments(query),
+    ]);
+    res.json({
+      success: true,
+      data: {
+        expenses,
+        pagination: {
+          total,
+          limit,
+          skip,
+          hasMore: total > skip + expenses.length,
+        },
+      },
+    });
+  } catch (e) {
+    next(e);
+  }
 };
-
-/**
- * Get a single expense by ID
- */
-export const getExpenseById = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const userId = req.user.userId;
-
-        const expense = await Expense.findOne({ _id: id, userId });
-
-        if (!expense) {
-            return res.status(404).json({
-                success: false,
-                message: 'Expense not found'
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            data: { expense }
-        });
-
-    } catch (error) {
-        console.error('Get expense by ID error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Error fetching expense',
-            error: error.message
-        });
-    }
+export const getExpenseById = async (req, res, next) => {
+  try {
+    const expense = await Expense.findOne({
+      _id: objectId(req.params.id),
+      userId: req.user.userId,
+    });
+    if (!expense) return fail(res, 404, "Transaction not found");
+    res.json({ success: true, data: { expense } });
+  } catch (e) {
+    next(e);
+  }
 };
-
-/**
- * Update an expense
- */
-export const updateExpense = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const userId = req.user.userId;
-        const { amount, category, description, date } = req.body;
-
-        // Find expense and verify ownership
-        const expense = await Expense.findOne({ _id: id, userId });
-
-        if (!expense) {
-            return res.status(404).json({
-                success: false,
-                message: 'Expense not found'
-            });
-        }
-
-        // Update fields
-        if (amount !== undefined) expense.amount = amount;
-        if (category !== undefined) expense.category = category;
-        if (description !== undefined) expense.description = description;
-        if (date !== undefined) expense.date = date;
-
-        await expense.save();
-
-        res.status(200).json({
-            success: true,
-            message: 'Expense updated successfully',
-            data: { expense }
-        });
-
-    } catch (error) {
-        console.error('Update expense error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Error updating expense',
-            error: error.message
-        });
-    }
+export const updateExpense = async (req, res, next) => {
+  try {
+    const expense = await Expense.findOne({
+      _id: objectId(req.params.id),
+      userId: req.user.userId,
+    });
+    if (!expense) return fail(res, 404, "Transaction not found");
+    const data = await transactionValues(req.user.userId, {
+      ...expense.toObject(),
+      ...req.body,
+    });
+    for (const k of ["walletId", "receiptId"])
+      if (!data[k]) expense[k] = undefined;
+    Object.assign(expense, data);
+    await expense.save();
+    await invalidateInsights(req.user.userId);
+    res.json({ success: true, data: { expense } });
+  } catch (e) {
+    next(e);
+  }
 };
-
-/**
- * Delete an expense
- */
-export const deleteExpense = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const userId = req.user.userId;
-
-        // Find and delete expense
-        const expense = await Expense.findOneAndDelete({ _id: id, userId });
-
-        if (!expense) {
-            return res.status(404).json({
-                success: false,
-                message: 'Expense not found'
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            message: 'Expense deleted successfully'
-        });
-
-    } catch (error) {
-        console.error('Delete expense error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Error deleting expense',
-            error: error.message
-        });
-    }
+export const deleteExpense = async (req, res, next) => {
+  try {
+    const expense = await Expense.findOneAndDelete({
+      _id: objectId(req.params.id),
+      userId: req.user.userId,
+    });
+    if (!expense) return fail(res, 404, "Transaction not found");
+    await invalidateInsights(req.user.userId);
+    res.json({ success: true });
+  } catch (e) {
+    next(e);
+  }
 };
-
-/**
- * Get expense statistics summary
- */
-export const getExpenseSummary = async (req, res) => {
-    try {
-        const userId = mongoose.Types.ObjectId.createFromHexString(req.user.userId);
-        const { startDate, endDate } = req.query;
-
-        // Build match query
-        const matchQuery = { userId };
-        if (startDate || endDate) {
-            matchQuery.date = {};
-            if (startDate) matchQuery.date.$gte = new Date(startDate);
-            if (endDate) matchQuery.date.$lte = new Date(endDate);
-        }
-
-        const summary = await Expense.aggregate([
-            { $match: matchQuery },
-            {
-                $group: {
-                    _id: null,
-                    totalExpenses: { $sum: '$amount' },
-                    expenseCount: { $sum: 1 },
-                    avgExpense: { $avg: '$amount' },
-                    maxExpense: { $max: '$amount' },
-                    minExpense: { $min: '$amount' }
-                }
-            },
-            {
-                $project: {
-                    _id: 0,
-                    totalExpenses: { $round: ['$totalExpenses', 2] },
-                    expenseCount: 1,
-                    avgExpense: { $round: ['$avgExpense', 2] },
-                    maxExpense: { $round: ['$maxExpense', 2] },
-                    minExpense: { $round: ['$minExpense', 2] }
-                }
-            }
-        ]);
-
-        res.status(200).json({
-            success: true,
-            data: summary.length > 0 ? summary[0] : {
-                totalExpenses: 0,
-                expenseCount: 0,
-                avgExpense: 0,
-                maxExpense: 0,
-                minExpense: 0
-            }
-        });
-
-    } catch (error) {
-        console.error('Get expense summary error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Error fetching expense summary',
-            error: error.message
-        });
-    }
+export const getExpenseSummary = async (req, res, next) => {
+  try {
+    res.json({
+      success: true,
+      data: await spendingSummary(req.user.userId, req.query),
+    });
+  } catch (e) {
+    next(e);
+  }
 };

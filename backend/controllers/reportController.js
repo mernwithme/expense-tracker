@@ -25,7 +25,7 @@ export const getPreferences = async (req, res) => {
             data: { preferences }
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Error fetching preferences', error: error.message });
+        res.status(500).json({ success: false, message: 'Error fetching preferences' });
     }
 };
 
@@ -43,9 +43,9 @@ export const updatePreferences = async (req, res) => {
         }
 
         user.emailPreferences = {
-            monthlyReport: monthlyReport !== undefined ? monthlyReport : true,
-            budgetAlerts: budgetAlerts !== undefined ? budgetAlerts : true,
-            aiInsights: aiInsights !== undefined ? aiInsights : true
+            monthlyReport: typeof monthlyReport === "boolean" ? monthlyReport : user.emailPreferences.monthlyReport,
+            budgetAlerts: typeof budgetAlerts === "boolean" ? budgetAlerts : user.emailPreferences.budgetAlerts,
+            aiInsights: typeof aiInsights === "boolean" ? aiInsights : user.emailPreferences.aiInsights
         };
 
         await user.save();
@@ -56,7 +56,7 @@ export const updatePreferences = async (req, res) => {
             data: { preferences: user.emailPreferences }
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Error updating preferences', error: error.message });
+        res.status(500).json({ success: false, message: 'Error updating preferences' });
     }
 };
 
@@ -74,7 +74,7 @@ export const getReportHistory = async (req, res) => {
             data: { history }
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Error fetching report history', error: error.message });
+        res.status(500).json({ success: false, message: 'Error fetching report history' });
     }
 };
 
@@ -84,17 +84,18 @@ export const getReportHistory = async (req, res) => {
 export const triggerReport = async (req, res) => {
     try {
         const now = new Date();
-        const currentMonth = now.getMonth() + 1;
-        const currentYear = now.getFullYear();
+        const previous = new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-1,1));
+        const currentMonth = previous.getUTCMonth() + 1;
+        const currentYear = previous.getUTCFullYear();
 
         // Start processing asynchronously in background
-        processMonthlyReports(currentMonth, currentYear);
+        await processMonthlyReports(currentMonth, currentYear, req.user.userId);
 
         res.status(200).json({
             success: true,
-            message: `Monthly report generation triggered for ${currentMonth}/${currentYear}. Processing in background.`
+            message: `Monthly report generation triggered for ${currentMonth}/${currentYear}. Processing completed.`
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Error triggering report', error: error.message });
+        res.status(500).json({ success: false, message: 'Error triggering report' });
     }
 };
